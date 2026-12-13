@@ -2,21 +2,27 @@ package com.marrybye.aquaacrobatics.common.world;
 
 import java.util.Random;
 
+import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
+import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraft.world.biome.WorldChunkManager;
 
 import com.marrybye.aquaacrobatics.common.entity.EntityDrowned;
 import com.marrybye.aquaacrobatics.common.fluid.FluidlogManager;
-import com.marrybye.aquaacrobatics.integration.rwg.RwgCompat;
+import com.marrybye.aquaacrobatics.config.ConfigHandler;
 
 /**
  * Direct port of Minecraft 26.4 {@code OceanRuinPieces} using the official 48 underwater ruin {@code .nbt} templates
  * (warm sandstone ruins in warm/lukewarm oceans, stone-brick/mossy/cracked ruins in cold/normal oceans), with
  * spacing=20, separation=8, salt=14357621, integrity decay and drowned guardians.
+ *
+ * <p>
+ * Every ruin template is at most 16x16 blocks and is snapped strictly inside its assigned chunk so it samples the exact
+ * local seabed height without shearing across chunk borders or needing generator-specific height hooks.
  */
 public final class WorldGenOceanRuins {
 
@@ -56,6 +62,7 @@ public final class WorldGenOceanRuins {
         int regionX = Math.floorDiv(chunkX, SPACING);
         int regionZ = Math.floorDiv(chunkZ, SPACING);
         long seed = world.getSeed();
+        int seaLevel = OceanBlockPlacer.seaLevel(world);
         int chunkMinX = chunkX * 16;
         int chunkMaxX = chunkMinX + 15;
         int chunkMinZ = chunkZ * 16;
@@ -81,63 +88,68 @@ public final class WorldGenOceanRuins {
                 String mainName = pickTemplate(warm, isLarge, ruinRand);
                 ModernStructureTemplate mainTpl = ModernStructureTemplate.load(mainName);
                 if (mainTpl == null) continue;
-
                 int mainRot = ruinRand.nextInt(4);
-                int terrainFloor = RwgCompat.terrainHeight(wcm, originX + 8, originZ + 8);
-                int defaultFloor = terrainFloor >= 14 && terrainFloor <= 56 ? terrainFloor
-                    : (AquaBiomes.isDeep(biome) ? 33 : 44);
-                int mainFloor = defaultFloor;
-                if (!RwgCompat.isRwg(wcm) && chunkX == originChunkX
-                    && chunkZ == originChunkZ
-                    && mainTpl.rotatedSizeX(mainRot) <= 15
-                    && mainTpl.rotatedSizeZ(mainRot) <= 15) {
-                    int sampled = OceanBlockPlacer.findFloorLoaded(world, originX + 6, originZ + 6);
-                    if (sampled >= 14 && sampled <= 56
-                        && OceanBlockPlacer.isWaterLoaded(world, originX + 6, sampled + 1, originZ + 6)) {
-                        mainFloor = sampled;
+
+                boolean placed = false;
+                if (chunkX == originChunkX && chunkZ == originChunkZ) {
+                    int rotX = mainTpl.rotatedSizeX(mainRot);
+                    int rotZ = mainTpl.rotatedSizeZ(mainRot);
+                    int px = chunkMinX + Math.max(0, (16 - rotX) / 2);
+                    int pz = chunkMinZ + Math.max(0, (16 - rotZ) / 2);
+                    int floor = sampleRuinFloor(world, px, pz, rotX, rotZ, seaLevel);
+                    if (floor >= 12) {
+                        if (mainTpl.placeInChunk(
+                            world,
+                            new Random(regionSeed ^ 0x517CC1B727220A95L),
+                            px,
+                            floor,
+                            pz,
+                            mainRot,
+                            0,
+                            chunkMinX,
+                            chunkMaxX,
+                            chunkMinZ,
+                            chunkMaxZ,
+                            0.9F,
+                            true,
+                            (w, r, wx, wy, wz, marker, rot) -> handleMarker(w, r, wx, wy, wz, marker, seaLevel))) {
+                            fillFoundation(world, px, floor, pz, rotX, rotZ, warm);
+                            placed = true;
+                        }
                     }
                 }
 
-                boolean placed = mainTpl.placeInChunk(
-                    world,
-                    new Random(regionSeed ^ 0x517CC1B727220A95L),
-                    originX,
-                    mainFloor,
-                    originZ,
-                    mainRot,
-                    0,
-                    chunkMinX,
-                    chunkMaxX,
-                    chunkMinZ,
-                    chunkMaxZ,
-                    0.9F,
-                    true,
-                    (w, r, wx, wy, wz, marker, rot) -> handleMarker(w, r, wx, wy, wz, marker));
-
-                // 26.4 OceanRuinPieces.addClusterRuins: 90% chance for a cluster of 4..8 nearby small ruins.
+                // 26.4 OceanRuinPieces.addClusterRuins: 90% chance for a cluster of 4..8 nearby small ruins, each
+                // assigned cleanly to its own chunk in [-1..+1] so no ruin shears across a chunk boundary.
                 if (ruinRand.nextFloat() < 0.9F) {
                     int extras = 4 + ruinRand.nextInt(5);
                     for (int i = 0; i < extras; i++) {
-                        int ox = originX + ruinRand.nextInt(33) - 16;
-                        int oz = originZ + ruinRand.nextInt(33) - 16;
+                        int dcx = ruinRand.nextInt(3) - 1;
+                        int dcz = ruinRand.nextInt(3) - 1;
+                        int offX = ruinRand.nextInt(7);
+                        int offZ = ruinRand.nextInt(7);
                         int eRot = ruinRand.nextInt(4);
                         String extraName = pickTemplate(warm, false, ruinRand);
+
+                        int targetChunkX = originChunkX + dcx;
+                        int targetChunkZ = originChunkZ + dcz;
+                        if (targetChunkX != chunkX || targetChunkZ != chunkZ) continue;
+                        // Avoid overlapping the main ruin in the center chunk.
+                        if (dcx == 0 && dcz == 0) continue;
+
                         ModernStructureTemplate extraTpl = ModernStructureTemplate.load(extraName);
                         if (extraTpl == null) continue;
-                        int eFloor = defaultFloor;
-                        int extraTerrain = RwgCompat.terrainHeight(wcm, ox, oz);
-                        if (extraTerrain >= 14 && extraTerrain <= 56) {
-                            eFloor = extraTerrain;
-                        } else if (!RwgCompat.isRwg(wcm) && ox >= chunkMinX
-                            && ox <= chunkMaxX
-                            && oz >= chunkMinZ
-                            && oz <= chunkMaxZ) {
-                                int sampled = OceanBlockPlacer.findFloorLoaded(world, ox, oz);
-                                if (sampled >= 14 && sampled <= 56
-                                    && OceanBlockPlacer.isWaterLoaded(world, ox, sampled + 1, oz)) {
-                                    eFloor = sampled;
-                                }
-                            }
+                        int rotX = extraTpl.rotatedSizeX(eRot);
+                        int rotZ = extraTpl.rotatedSizeZ(eRot);
+                        int ox = chunkMinX + Math.min(offX, Math.max(0, 16 - rotX));
+                        int oz = chunkMinZ + Math.min(offZ, Math.max(0, 16 - rotZ));
+
+                        // Verify this cluster ruin is actually in an ocean biome (never buried in an island/beach).
+                        if (!AquaBiomes.isOcean(wcm.getBiomeGenAt(ox + rotX / 2, oz + rotZ / 2))) continue;
+
+                        int eFloor = sampleRuinFloor(world, ox, oz, rotX, rotZ, seaLevel);
+                        if (eFloor < 12) continue;
+
                         if (extraTpl.placeInChunk(
                             world,
                             new Random(regionSeed + i * 7919L),
@@ -152,7 +164,8 @@ public final class WorldGenOceanRuins {
                             chunkMaxZ,
                             0.85F,
                             true,
-                            (w, r, wx, wy, wz, marker, rot) -> handleMarker(w, r, wx, wy, wz, marker))) {
+                            (w, r, wx, wy, wz, marker, rot) -> handleMarker(w, r, wx, wy, wz, marker, seaLevel))) {
+                            fillFoundation(world, ox, eFloor, oz, rotX, rotZ, warm);
                             placed = true;
                         }
                     }
@@ -161,7 +174,43 @@ public final class WorldGenOceanRuins {
                 if (placed) {
                     OceanBlockPlacer.relightChunk(world, chunkX, chunkZ);
                 }
-                return;
+            }
+        }
+    }
+
+    private static int sampleRuinFloor(World world, int startX, int startZ, int sizeX, int sizeZ, int seaLevel) {
+        int maxFloor = seaLevel - 3;
+        int min = Integer.MAX_VALUE;
+        int valid = 0;
+        int sx = Math.max(1, sizeX - 1);
+        int sz = Math.max(1, sizeZ - 1);
+        int[][] pts = { { startX, startZ }, { startX + sx, startZ }, { startX, startZ + sz },
+            { startX + sx, startZ + sz }, { startX + sizeX / 2, startZ + sizeZ / 2 } };
+        for (int[] p : pts) {
+            int f = OceanBlockPlacer.findFloorLoaded(world, p[0], p[1]);
+            if (f >= 10 && f <= maxFloor && OceanBlockPlacer.isWaterLoaded(world, p[0], f + 1, p[1])) {
+                if (f < min) min = f;
+                valid++;
+            }
+        }
+        return valid >= 1 ? min : -1;
+    }
+
+    /** Fills downward foundation pillars beneath a ruin placed on a sloped seabed so edges never float. */
+    private static void fillFoundation(World world, int startX, int baseY, int startZ, int sizeX, int sizeZ,
+        boolean warm) {
+        Block support = warm ? Blocks.sandstone : Blocks.stonebrick;
+        for (int dx = 0; dx < sizeX; dx++) {
+            for (int dz = 0; dz < sizeZ; dz++) {
+                int wx = startX + dx;
+                int wz = startZ + dz;
+                Block base = OceanBlockPlacer.getBlockLoaded(world, wx, baseY, wz);
+                if (base == null || !base.isOpaqueCube()) continue;
+                for (int y = baseY - 1; y >= Math.max(4, baseY - 6); y--) {
+                    Block below = OceanBlockPlacer.getBlockLoaded(world, wx, y, wz);
+                    if (below == null || below.isOpaqueCube()) break;
+                    OceanBlockPlacer.setBlockFast(world, wx, y, wz, support, 0);
+                }
             }
         }
     }
@@ -180,10 +229,10 @@ public final class WorldGenOceanRuins {
         return pool[rand.nextInt(pool.length)];
     }
 
-    private static void handleMarker(World world, Random rand, int x, int y, int z, String marker) {
+    private static void handleMarker(World world, Random rand, int x, int y, int z, String marker, int seaLevel) {
         if ("chest".equals(marker)) {
             world.setBlock(x, y, z, Blocks.chest, 2, 2);
-            if (y < 63) {
+            if (y < seaLevel) {
                 FluidlogManager.setWaterloggedWorldgen(world, x, y, z);
             }
             TileEntity tile = world.getTileEntity(x, y, z);
@@ -191,6 +240,8 @@ public final class WorldGenOceanRuins {
                 OceanLoot.fillRuinChest((TileEntityChest) tile, rand);
             }
         } else if ("drowned".equals(marker) && !world.isRemote) {
+            if (world.difficultySetting == EnumDifficulty.PEACEFUL) return;
+            if (ConfigHandler.oceanConfig != null && !ConfigHandler.oceanConfig.spawnDrowned) return;
             EntityDrowned drowned = new EntityDrowned(world);
             drowned.setLocationAndAngles(x + 0.5D, y, z + 0.5D, rand.nextFloat() * 360.0F, 0.0F);
             drowned.onSpawnWithEgg(null);

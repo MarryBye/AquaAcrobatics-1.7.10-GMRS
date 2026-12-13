@@ -32,7 +32,7 @@ public class BlockCoral extends Block {
         setHardness(1.5F);
         setResistance(6.0F);
         setStepSound(soundTypeStone);
-
+        setTickRandomly(true);
     }
 
     @Override

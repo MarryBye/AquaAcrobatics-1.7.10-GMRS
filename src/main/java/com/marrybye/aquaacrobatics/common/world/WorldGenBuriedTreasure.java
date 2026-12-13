@@ -15,8 +15,9 @@ public final class WorldGenBuriedTreasure {
         if (random.nextInt(180) != 0) return;
         int x = chunkX * 16 + 4 + random.nextInt(8);
         int z = chunkZ * 16 + 4 + random.nextInt(8);
-        int floor = OceanWorldUtil.findFloor(world, x, z);
-        if (floor < 20 || floor > 60) return;
+        int seaLevel = OceanBlockPlacer.seaLevel(world);
+        int floor = OceanBlockPlacer.findFloorLoaded(world, x, z);
+        if (floor < 14 || floor > seaLevel + 10) return;
         int y = floor - 3;
         while (y > 4 && (world.getBlock(x, y, z)
             .getMaterial() == net.minecraft.block.material.Material.water
@@ -28,7 +29,7 @@ public final class WorldGenBuriedTreasure {
         world.setBlock(x, y, z, Blocks.chest, 2, 2);
         if (world.getBlock(x, y + 1, z)
             .getMaterial() == net.minecraft.block.material.Material.water) {
-            com.marrybye.aquaacrobatics.common.fluid.FluidlogManager.setWaterlogged(world, x, y, z, true);
+            com.marrybye.aquaacrobatics.common.fluid.FluidlogManager.setWaterloggedWorldgen(world, x, y, z);
         }
         TileEntity tile = world.getTileEntity(x, y, z);
         if (tile instanceof TileEntityChest) {

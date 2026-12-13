@@ -7,7 +7,6 @@ import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraft.world.chunk.IChunkProvider;
 
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
-import com.marrybye.aquaacrobatics.integration.rwg.RwgCompat;
 
 import cpw.mods.fml.common.IWorldGenerator;
 
@@ -38,27 +37,19 @@ public class AquaWorldGenerator implements IWorldGenerator {
         long seed = world.getSeed();
         BiomeGenBase biome = world.getBiomeGenForCoords(centerX, centerZ);
         boolean isOcean = AquaBiomes.isOcean(biome);
-        boolean isBeach = biome == BiomeGenBase.beach || biome == BiomeGenBase.coldBeach
-            || biome == BiomeGenBase.stoneBeach;
-        // Coral and kelp features can reach several blocks past the chunk border. Do not start them in an ocean
-        // chunk that touches a river, otherwise a warm river receives coral appendages from the neighbouring ocean.
-        boolean touchesRiver = isRiverAt(world, centerX - 7, centerZ - 7) || isRiverAt(world, centerX + 7, centerZ - 7)
-            || isRiverAt(world, centerX - 7, centerZ + 7)
-            || isRiverAt(world, centerX + 7, centerZ + 7);
-        boolean deepOcean = AquaBiomes.isDeep(biome)
-            || RwgCompat.isDeepOcean(world.getWorldChunkManager(), centerX, centerZ);
+        boolean isBeach = AquaBiomes.isBeach(biome);
+        boolean deepOcean = AquaBiomes.isDeep(biome);
 
         if (isOcean) {
             // Seal any stray floating air pockets submerged in ocean water before structures generate.
             OceanBlockPlacer.sealSubmergedAirPockets(world, chunkX, chunkZ);
-
-            if (ConfigHandler.oceanConfig.generateMonuments) {
-                WorldGenMonument.tryGenerate(world, random, chunkX, chunkZ);
-            }
         }
 
         // Structure methods check the biome at the structure origin themselves. They must also run in non-ocean
-        // slices, otherwise multi-chunk wrecks and ruins lose everything outside the origin chunk.
+        // slices so multi-chunk monuments, wrecks, and ruins never lose slices near coasts.
+        if (ConfigHandler.oceanConfig.generateMonuments) {
+            WorldGenMonument.tryGenerate(world, random, chunkX, chunkZ);
+        }
         if (ConfigHandler.oceanConfig.generateOceanRuins) {
             WorldGenOceanRuins.tryGenerate(world, random, chunkX, chunkZ);
             WorldGenShipwreck.tryGenerate(world, random, chunkX, chunkZ);
@@ -70,7 +61,7 @@ public class AquaWorldGenerator implements IWorldGenerator {
             }
 
             boolean frozen = AquaBiomes.isFrozen(biome, seed, centerX, centerZ);
-            if (!frozen && !touchesRiver) {
+            if (!frozen) {
                 boolean warmReef = AquaBiomes.isWarmReef(biome, seed, centerX, centerZ);
                 boolean lukewarm = !warmReef && AquaBiomes.isLukewarm(biome, seed, centerX, centerZ);
 
@@ -97,9 +88,5 @@ public class AquaWorldGenerator implements IWorldGenerator {
         if ((isOcean || isBeach) && ConfigHandler.oceanConfig.generateBuriedTreasure) {
             WorldGenBuriedTreasure.tryGenerate(world, random, chunkX, chunkZ);
         }
-    }
-
-    private static boolean isRiverAt(World world, int x, int z) {
-        return AquaBiomes.isRiver(world.getBiomeGenForCoords(x, z));
     }
 }

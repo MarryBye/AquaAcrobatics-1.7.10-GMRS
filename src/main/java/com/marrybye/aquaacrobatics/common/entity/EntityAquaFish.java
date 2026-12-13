@@ -183,7 +183,7 @@ public class EntityAquaFish extends EntityWaterMob {
 
         if (getType() == TYPE_PUFFERFISH) {
             updatePufferSize(getPuffState());
-            if (!worldObj.isRemote && isEntityAlive()) {
+            if (!worldObj.isRemote && isEntityAlive() && (ticksExisted & 3) == 0) {
                 tickPufferfish();
             }
         }

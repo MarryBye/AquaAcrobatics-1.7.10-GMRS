@@ -33,7 +33,7 @@ public class BlockCoralPlant extends Block implements IWaterCellBlock {
         setHardness(0.0F);
         setStepSound(soundTypeGrass);
         setBlockBounds(0.1F, 0.0F, 0.1F, 0.9F, 0.9F, 0.9F);
-
+        setTickRandomly(true);
     }
 
     @Override

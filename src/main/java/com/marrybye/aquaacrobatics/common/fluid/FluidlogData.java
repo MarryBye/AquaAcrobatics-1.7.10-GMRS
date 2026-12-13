@@ -26,11 +26,20 @@ public class FluidlogData extends WorldSavedData {
         super(name);
     }
 
+    public boolean isEmpty() {
+        return levels.isEmpty();
+    }
+
+    public boolean hasChunk(int chunkX, int chunkZ) {
+        return !byChunk.isEmpty() && byChunk.containsKey(chunkKey(chunkX, chunkZ));
+    }
+
     public boolean contains(long key) {
-        return levels.containsKey(key);
+        return !levels.isEmpty() && levels.containsKey(key);
     }
 
     public int level(long key) {
+        if (levels.isEmpty()) return -1;
         Byte level = levels.get(key);
         return level == null ? -1 : level & 0xFF;
     }
@@ -69,9 +78,25 @@ public class FluidlogData extends WorldSavedData {
         return levels.keySet();
     }
 
-    public Map<Long, Byte> chunkEntries(int chunkX, int chunkZ) {
-        Map<Long, Byte> chunk = byChunk.get(chunkKey(chunkX, chunkZ));
+    public Set<Long> chunkKeys() {
+        return byChunk.keySet();
+    }
+
+    public Map<Long, Byte> chunkEntries(long chunkKey) {
+        Map<Long, Byte> chunk = byChunk.get(chunkKey);
         return chunk == null ? Collections.emptyMap() : chunk;
+    }
+
+    public Map<Long, Byte> chunkEntries(int chunkX, int chunkZ) {
+        return chunkEntries(chunkKey(chunkX, chunkZ));
+    }
+
+    public static int chunkX(long chunkKey) {
+        return (int) (chunkKey >> 32);
+    }
+
+    public static int chunkZ(long chunkKey) {
+        return (int) chunkKey;
     }
 
     public static long chunkKey(int chunkX, int chunkZ) {

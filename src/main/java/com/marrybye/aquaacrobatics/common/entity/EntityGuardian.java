@@ -10,6 +10,7 @@ import net.minecraft.entity.ai.EntityAIBase;
 import net.minecraft.entity.ai.EntityAIHurtByTarget;
 import net.minecraft.entity.ai.EntityAILookIdle;
 import net.minecraft.entity.ai.EntityAIWatchClosest;
+import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.passive.EntitySquid;
 import net.minecraft.entity.passive.EntityWaterMob;
 import net.minecraft.entity.player.EntityPlayer;
@@ -34,7 +35,7 @@ import com.marrybye.aquaacrobatics.config.ConfigHandler;
  * to the surface), laser charge & beam attack (80 ticks / 60 ticks for Elder), thorns retaliation when spikes are
  * extended, Elder Guardian Mining Fatigue III aura, client-side tail/spike/eye animation, and flopping on land.
  */
-public class EntityGuardian extends EntityWaterMob {
+public class EntityGuardian extends EntityWaterMob implements IMob {
 
     private static final int DATA_ELDER = 21;
     private static final int DATA_MOVING = 22;

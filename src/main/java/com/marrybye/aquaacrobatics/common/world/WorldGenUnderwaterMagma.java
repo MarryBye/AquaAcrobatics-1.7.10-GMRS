@@ -34,7 +34,6 @@ public final class WorldGenUnderwaterMagma {
 
         int baseX = chunkX * 16;
         int baseZ = chunkZ * 16;
-        boolean placedAny = false;
 
         // 1. Exact 26.4 underwater_magma: probe underwater cavities/ravines below the ocean floor (count ~12 fast
         // samples per chunk; 26.4 uses 44..52 across full -64..256 height, scaled cleanly to 1.7.10's 0..62 water).
@@ -47,8 +46,8 @@ public final class WorldGenUnderwaterMagma {
             if (!OceanBlockPlacer.isWaterLoaded(world, x, y, z)) continue;
 
             int cavityFloor = findFloorBelow(world, x, y, z);
-            if (cavityFloor > 4 && placePatch(world, random, x, cavityFloor, z, magma)) {
-                placedAny = true;
+            if (cavityFloor > 4) {
+                placePatch(world, random, x, cavityFloor, z, magma);
             }
         }
 
@@ -59,14 +58,8 @@ public final class WorldGenUnderwaterMagma {
             int z = baseZ + 2 + random.nextInt(12);
             int floor = OceanBlockPlacer.findFloorLoaded(world, x, z);
             if (floor >= 14 && floor <= 42 && OceanBlockPlacer.isWaterLoaded(world, x, floor + 1, z)) {
-                if (placePatch(world, random, x, floor, z, magma)) {
-                    placedAny = true;
-                }
+                placePatch(world, random, x, floor, z, magma);
             }
-        }
-
-        if (placedAny) {
-            OceanBlockPlacer.relightChunk(world, chunkX, chunkZ);
         }
     }
 
@@ -93,6 +86,10 @@ public final class WorldGenUnderwaterMagma {
                     int pz = cz + dz;
                     if (!isValidPlacement(world, px, py, pz)) continue;
                     if (OceanBlockPlacer.setBlockFast(world, px, py, pz, magma, 0)) {
+                        int lv = magma.getLightValue();
+                        if (lv > 0) {
+                            OceanBlockPlacer.propagateLocalBlockLight(world, px, py, pz, lv);
+                        }
                         placed = true;
                         if (bubblesEnabled) {
                             populateDownwardColumn(world, px, py + 1, pz);

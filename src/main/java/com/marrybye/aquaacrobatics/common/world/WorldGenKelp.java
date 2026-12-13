@@ -28,11 +28,13 @@ public final class WorldGenKelp {
         int count = (int) Math.ceil(density * ratio);
         if (count <= 0) return;
 
+        int seaLevel = OceanBlockPlacer.seaLevel(world);
         for (int i = 0; i < count; i++) {
             int x = baseX + random.nextInt(16);
             int z = baseZ + random.nextInt(16);
+            if (!AquaBiomes.isOcean(world.getBiomeGenForCoords(x, z))) continue;
             int floor = OceanBlockPlacer.findFloorLoaded(world, x, z);
-            if (floor < 8 || floor > 59) continue;
+            if (floor < 8 || floor > seaLevel - 4) continue;
 
             Block below = OceanBlockPlacer.getBlockLoaded(world, x, floor, z);
             if (below == null || !below.isOpaqueCube()
@@ -50,7 +52,7 @@ public final class WorldGenKelp {
             int placedTop = -1;
             for (int dy = 1; dy <= stemHeight + 1; dy++) {
                 int y = floor + dy;
-                if (y >= 62 || !OceanBlockPlacer.isWaterLoaded(world, x, y, z)
+                if (y >= seaLevel - 1 || !OceanBlockPlacer.isWaterLoaded(world, x, y, z)
                     || !OceanBlockPlacer.isWaterLoaded(world, x, y + 1, z)) {
                     break;
                 }

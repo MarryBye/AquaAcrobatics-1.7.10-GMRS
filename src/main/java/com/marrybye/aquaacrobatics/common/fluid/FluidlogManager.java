@@ -75,7 +75,13 @@ public final class FluidlogManager {
     private static final Queue<ClientUpdate> CLIENT_UPDATES = new ConcurrentLinkedQueue<>();
     /** Pending flow ticks per dimension, keyed by block key. */
     private static final Map<Integer, Map<Long, Long>> SCHEDULED_TICKS = new ConcurrentHashMap<>();
+    private static final java.util.Map<World, FluidlogData> SERVER_CACHE = java.util.Collections
+        .synchronizedMap(new java.util.WeakHashMap<>());
+    private static volatile World lastServerWorld;
+    private static volatile FluidlogData lastServerData;
     private static volatile World lastClientWorld;
+    private static volatile int lastClientDim = Integer.MIN_VALUE;
+    private static volatile FluidlogData lastClientData;
     private static volatile boolean extrasParsed;
 
     private FluidlogManager() {}
@@ -94,18 +100,37 @@ public final class FluidlogManager {
 
     public static FluidlogData getData(World world) {
         if (world.isRemote) {
+            int dimId = world.provider != null ? world.provider.dimensionId : 0;
+            if (world == lastClientWorld && dimId == lastClientDim) {
+                FluidlogData cached = lastClientData;
+                if (cached != null) return cached;
+            }
             if (world != lastClientWorld) {
                 synchronized (FluidlogManager.class) {
                     if (world != lastClientWorld) {
                         CLIENT_DATA.clear();
                         lastClientWorld = world;
+                        lastClientDim = Integer.MIN_VALUE;
+                        lastClientData = null;
                     }
                 }
             }
-            int dimId = world.provider != null ? world.provider.dimensionId : 0;
-            return CLIENT_DATA.computeIfAbsent(dimId, id -> new FluidlogData(DATA_NAME));
+            FluidlogData data = CLIENT_DATA.computeIfAbsent(dimId, id -> new FluidlogData(DATA_NAME));
+            lastClientDim = dimId;
+            lastClientData = data;
+            return data;
         }
-        MapStorage storage = world.mapStorage;
+        if (world == lastServerWorld) {
+            FluidlogData cached = lastServerData;
+            if (cached != null) return cached;
+        }
+        FluidlogData cached = SERVER_CACHE.get(world);
+        if (cached != null) {
+            lastServerWorld = world;
+            lastServerData = cached;
+            return cached;
+        }
+        MapStorage storage = world.perWorldStorage;
         if (storage == null) {
             return new FluidlogData(DATA_NAME);
         }
@@ -114,6 +139,9 @@ public final class FluidlogManager {
             data = new FluidlogData(DATA_NAME);
             storage.setData(DATA_NAME, data);
         }
+        SERVER_CACHE.put(world, data);
+        lastServerWorld = world;
+        lastServerData = data;
         return data;
     }
 
@@ -566,17 +594,42 @@ public final class FluidlogManager {
         removeStaleEntries(world);
     }
 
+    private static final int CLEANUP_CHUNKS_PER_PASS = 32;
+    private static final Map<Integer, Integer> CLEANUP_CURSORS = new ConcurrentHashMap<>();
+
     private static void removeStaleEntries(World world) {
         FluidlogData data = getData(world);
+        Set<Long> keys = data.chunkKeys();
+        if (keys.isEmpty()) return;
+
+        List<Long> chunkList = new ArrayList<>(keys);
+        int dim = world.provider.dimensionId;
+        int cursor = CLEANUP_CURSORS.getOrDefault(dim, 0);
+        if (cursor >= chunkList.size()) cursor = 0;
+
+        int scanned = 0;
         List<Long> remove = new ArrayList<>();
-        for (Long key : data.positions()) {
-            int x = FluidlogData.x(key);
-            int y = FluidlogData.y(key);
-            int z = FluidlogData.z(key);
-            if (!world.blockExists(x, y, z)) continue;
-            Block block = world.getBlock(x, y, z);
-            if (!isFluidloggable(block)) remove.add(key);
+        int total = chunkList.size();
+        for (int i = 0; i < total && scanned < CLEANUP_CHUNKS_PER_PASS; i++) {
+            long cKey = chunkList.get(cursor);
+            cursor = (cursor + 1) % total;
+            int cx = FluidlogData.chunkX(cKey);
+            int cz = FluidlogData.chunkZ(cKey);
+            if (!world.getChunkProvider()
+                .chunkExists(cx, cz)) {
+                continue;
+            }
+            scanned++;
+            for (Long key : data.chunkEntries(cKey)
+                .keySet()) {
+                int x = FluidlogData.x(key);
+                int y = FluidlogData.y(key);
+                int z = FluidlogData.z(key);
+                Block block = world.getBlock(x, y, z);
+                if (!isFluidloggable(block)) remove.add(key);
+            }
         }
+        CLEANUP_CURSORS.put(dim, cursor);
         for (Long key : remove) {
             data.remove(key);
             sendUpdate(world, FluidlogData.x(key), FluidlogData.y(key), FluidlogData.z(key), -1);
@@ -584,19 +637,26 @@ public final class FluidlogManager {
     }
 
     public static void scheduleAround(World world, int x, int y, int z) {
-        if (world.isRemote) return;
-        scheduleIfWaterlogged(world, x, y, z);
-        scheduleIfWaterlogged(world, x - 1, y, z);
-        scheduleIfWaterlogged(world, x + 1, y, z);
-        scheduleIfWaterlogged(world, x, y - 1, z);
-        scheduleIfWaterlogged(world, x, y + 1, z);
-        scheduleIfWaterlogged(world, x, y, z - 1);
-        scheduleIfWaterlogged(world, x, y, z + 1);
+        if (world.isRemote || !enabled()) return;
+        FluidlogData data = getData(world);
+        if (data.isEmpty()) return;
+        int lx = x & 15;
+        int lz = z & 15;
+        if (lx > 0 && lx < 15 && lz > 0 && lz < 15 && !data.hasChunk(x >> 4, z >> 4)) {
+            return;
+        }
+        scheduleIfWaterlogged(world, data, x, y, z);
+        scheduleIfWaterlogged(world, data, x - 1, y, z);
+        scheduleIfWaterlogged(world, data, x + 1, y, z);
+        scheduleIfWaterlogged(world, data, x, y - 1, z);
+        scheduleIfWaterlogged(world, data, x, y + 1, z);
+        scheduleIfWaterlogged(world, data, x, y, z - 1);
+        scheduleIfWaterlogged(world, data, x, y, z + 1);
     }
 
-    private static void scheduleIfWaterlogged(World world, int x, int y, int z) {
+    private static void scheduleIfWaterlogged(World world, FluidlogData data, int x, int y, int z) {
         long key = FluidlogData.key(x, y, z);
-        if (getData(world).contains(key)) scheduleFluidTick(world, key, 5);
+        if (data.contains(key)) scheduleFluidTick(world, key, 5);
     }
 
     public static void scheduleFluidTick(World world, long key, int delay) {
@@ -611,11 +671,22 @@ public final class FluidlogManager {
         if (!enabled() || NetworkHandler.INSTANCE == null) return;
         World world = player.worldObj;
         FluidlogData data = getData(world);
-        for (Long key : data.positions()) {
-            int x = FluidlogData.x(key);
-            int z = FluidlogData.z(key);
-            if (player.getDistanceSq(x + 0.5D, player.posY, z + 0.5D) > 256.0D * 256.0D) continue;
-            send(player, x, FluidlogData.y(key), z, data.level(key));
+        int pcx = ((int) Math.floor(player.posX)) >> 4;
+        int pcz = ((int) Math.floor(player.posZ)) >> 4;
+        for (int cx = pcx - 16; cx <= pcx + 16; cx++) {
+            for (int cz = pcz - 16; cz <= pcz + 16; cz++) {
+                Map<Long, Byte> entries = data.chunkEntries(cx, cz);
+                if (entries.isEmpty()) continue;
+                for (Map.Entry<Long, Byte> entry : entries.entrySet()) {
+                    long key = entry.getKey();
+                    send(
+                        player,
+                        FluidlogData.x(key),
+                        FluidlogData.y(key),
+                        FluidlogData.z(key),
+                        entry.getValue() & 0xFF);
+                }
+            }
         }
     }
 

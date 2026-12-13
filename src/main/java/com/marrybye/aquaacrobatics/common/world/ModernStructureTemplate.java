@@ -109,10 +109,13 @@ public final class ModernStructureTemplate {
         List<PaletteState> palette = new ArrayList<>(paletteTag.tagCount());
         for (int i = 0; i < paletteTag.tagCount(); i++) {
             NBTTagCompound p = paletteTag.getCompoundTagAt(i);
-            String name = p.getString("Name");
+            // Minecraft 26.4 structure .nbt files use lowercase "id" and "properties" instead of legacy "Name" and
+            // "Properties". Support both so modern 26.4 and legacy 1.13-1.21 templates load identically.
+            String name = p.hasKey("id", 8) ? p.getString("id") : p.getString("Name");
             Map<String, String> props = new HashMap<>();
-            if (p.hasKey("Properties", 10)) {
-                NBTTagCompound propTag = p.getCompoundTag("Properties");
+            NBTTagCompound propTag = p.hasKey("properties", 10) ? p.getCompoundTag("properties")
+                : (p.hasKey("Properties", 10) ? p.getCompoundTag("Properties") : null);
+            if (propTag != null) {
                 @SuppressWarnings("unchecked")
                 java.util.Set<String> keys = propTag.func_150296_c();
                 for (String k : keys) {
@@ -271,6 +274,12 @@ public final class ModernStructureTemplate {
             return false;
         }
 
+        int seaLevel = OceanBlockPlacer.seaLevel(world);
+        List<int[]> markerPositions = null;
+        List<String> markerNames = null;
+        List<int[]> chestPositions = null;
+
+        // Pass 1: place all solid/structure blocks first so marker callbacks always see the completed blocks beneath.
         for (Entry entry : entries) {
             if (entry.stateIdx < 0 || entry.stateIdx >= palette.size()) continue;
             PaletteState state = palette.get(entry.stateIdx);
@@ -304,8 +313,12 @@ public final class ModernStructureTemplate {
 
             if (entry.marker != null) {
                 if (markerHandler != null) {
-                    markerHandler.onMarker(world, random, wx, wy, wz, entry.marker, rot);
-                    touched = true;
+                    if (markerPositions == null) {
+                        markerPositions = new ArrayList<>();
+                        markerNames = new ArrayList<>();
+                    }
+                    markerPositions.add(new int[] { wx, wy, wz });
+                    markerNames.add(entry.marker);
                 }
                 continue;
             }
@@ -322,11 +335,47 @@ public final class ModernStructureTemplate {
 
             if (OceanBlockPlacer.setBlockFast(world, wx, wy, wz, mapped.block, mapped.meta)) {
                 touched = true;
-                if (underwater && wy < 63 && FluidlogManager.isFluidloggable(mapped.block)) {
+                if (underwater && wy < seaLevel && FluidlogManager.isFluidloggable(mapped.block)) {
                     FluidlogManager.setWaterloggedWorldgen(world, wx, wy, wz);
                 }
+                if (underwater && wy < seaLevel - 1 && "minecraft:magma_block".equals(state.name)) {
+                    for (int by = wy + 1; by < seaLevel; by++) {
+                        if (!OceanBlockPlacer.isWaterLoaded(world, wx, by, wz)) break;
+                        OceanBlockPlacer.setBlockFast(world, wx, by, wz, ModBlocks.bubbleColumn, 0);
+                    }
+                }
                 if (mapped.block == Blocks.chest && markerHandler != null) {
-                    markerHandler.onMarker(world, random, wx, wy, wz, "chest", rot);
+                    if (chestPositions == null) chestPositions = new ArrayList<>();
+                    chestPositions.add(new int[] { wx, wy, wz });
+                }
+            }
+        }
+
+        // Pass 2: run named structure_block markers.
+        if (markerPositions != null) {
+            for (int i = 0; i < markerPositions.size(); i++) {
+                int[] pos = markerPositions.get(i);
+                markerHandler.onMarker(world, random, pos[0], pos[1], pos[2], markerNames.get(i), rot);
+                touched = true;
+            }
+        }
+        // Pass 3: fill any bare template chests that did not already have a structure_block marker at (x,y,z) or
+        // (x,y+1,z).
+        if (chestPositions != null) {
+            for (int[] cpos : chestPositions) {
+                boolean hasMarker = false;
+                if (markerPositions != null) {
+                    for (int[] mpos : markerPositions) {
+                        if (mpos[0] == cpos[0] && mpos[2] == cpos[2]
+                            && (mpos[1] == cpos[1] || mpos[1] == cpos[1] + 1)) {
+                            hasMarker = true;
+                            break;
+                        }
+                    }
+                }
+                if (!hasMarker) {
+                    markerHandler.onMarker(world, random, cpos[0], cpos[1], cpos[2], "chest", rot);
+                    touched = true;
                 }
             }
         }

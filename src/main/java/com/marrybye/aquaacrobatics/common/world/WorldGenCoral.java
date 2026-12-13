@@ -21,6 +21,7 @@ public final class WorldGenCoral {
     public static void generate(World world, Random random, int chunkX, int chunkZ) {
         int baseX = chunkX * 16;
         int baseZ = chunkZ * 16;
+        int seaLevel = OceanBlockPlacer.seaLevel(world);
 
         // 26.4 warm_ocean_vegetation: noise_based_count(noise_factor=400.0, ratio=20).
         double patchNoise = GenLayerAquaOceans.climateAt(world.getSeed() ^ 0x243F6A8885A308D3L, baseX, baseZ);
@@ -29,25 +30,25 @@ public final class WorldGenCoral {
         for (int i = 0; i < count; i++) {
             int x = baseX + random.nextInt(16);
             int z = baseZ + random.nextInt(16);
+            if (!AquaBiomes.isOcean(world.getBiomeGenForCoords(x, z))) continue;
             int floor = OceanBlockPlacer.findFloorLoaded(world, x, z);
-            if (floor < 10 || floor > 58) continue;
+            if (floor < 10 || floor > seaLevel - 5) continue;
             int originY = floor + 1;
             if (!OceanBlockPlacer.isWaterLoaded(world, x, originY, z)) continue;
 
             int colour = random.nextInt(5);
             int shape = random.nextInt(3);
             if (shape == 0) {
-                placeCoralTree(world, random, x, originY, z, colour);
+                placeCoralTree(world, random, x, originY, z, colour, seaLevel);
             } else if (shape == 1) {
-                placeCoralClaw(world, random, x, originY, z, colour);
+                placeCoralClaw(world, random, x, originY, z, colour, seaLevel);
             } else {
-                placeCoralMushroom(world, random, x, originY, z, colour);
+                placeCoralMushroom(world, random, x, originY, z, colour, seaLevel);
             }
         }
 
         // 26.4 sea_pickle: 1/16 rarity per chunk, 20 attempts in trapezoid [-7..7].
         if (random.nextInt(16) == 0) {
-            boolean placedPickle = false;
             int cx = baseX + random.nextInt(16);
             int cz = baseZ + random.nextInt(16);
             for (int i = 0; i < 20; i++) {
@@ -55,30 +56,30 @@ public final class WorldGenCoral {
                 int oz = random.nextInt(8) - random.nextInt(8);
                 int px = cx + ox;
                 int pz = cz + oz;
+                if (!OceanBlockPlacer.isChunkLoaded(world, px, pz)) continue;
+                if (!AquaBiomes.isOcean(world.getBiomeGenForCoords(px, pz))) continue;
                 int floor = OceanBlockPlacer.findFloorLoaded(world, px, pz);
-                if (floor < 10 || floor > 60) continue;
+                if (floor < 10 || floor > seaLevel - 3) continue;
                 int py = floor + 1;
                 if (OceanBlockPlacer.isWaterLoaded(world, px, py, pz)) {
                     Block below = OceanBlockPlacer.getBlockLoaded(world, px, floor, pz);
                     if (below != null && below.isOpaqueCube()) {
-                        if (OceanBlockPlacer.setBlockFast(world, px, py, pz, ModBlocks.seaPickle, random.nextInt(4))) {
-                            placedPickle = true;
+                        int meta = random.nextInt(4);
+                        if (OceanBlockPlacer.setBlockFast(world, px, py, pz, ModBlocks.seaPickle, meta)) {
+                            OceanBlockPlacer.propagateLocalBlockLight(world, px, py, pz, 6 + meta * 3);
                         }
                     }
                 }
-            }
-            if (placedPickle) {
-                OceanBlockPlacer.relightChunk(world, chunkX, chunkZ);
             }
         }
     }
 
     /** Exact port of Minecraft 26.4 {@code CoralTreeFeature.place}. */
-    private static void placeCoralTree(World world, Random random, int ox, int oy, int oz, int colour) {
+    private static void placeCoralTree(World world, Random random, int ox, int oy, int oz, int colour, int seaLevel) {
         int y = oy;
         int trunkHeight = random.nextInt(3) + 1;
         for (int i = 0; i < trunkHeight; i++) {
-            if (!placeCoralBlock(world, random, ox, y, oz, colour)) {
+            if (!placeCoralBlock(world, random, ox, y, oz, colour, seaLevel)) {
                 return;
             }
             y++;
@@ -96,7 +97,7 @@ public final class WorldGenCoral {
             int branchHeight = random.nextInt(5) + 2;
             int segmentLength = 0;
 
-            for (int j = 0; j < branchHeight && placeCoralBlock(world, random, bx, by, bz, colour); j++) {
+            for (int j = 0; j < branchHeight && placeCoralBlock(world, random, bx, by, bz, colour, seaLevel); j++) {
                 segmentLength++;
                 by++;
                 if (j == 0 || (segmentLength >= 2 && random.nextFloat() < 0.25F)) {
@@ -109,8 +110,8 @@ public final class WorldGenCoral {
     }
 
     /** Exact port of Minecraft 26.4 {@code CoralClawFeature.place}. */
-    private static void placeCoralClaw(World world, Random random, int ox, int oy, int oz, int colour) {
-        if (!placeCoralBlock(world, random, ox, oy, oz, colour)) {
+    private static void placeCoralClaw(World world, Random random, int ox, int oy, int oz, int colour, int seaLevel) {
+        if (!placeCoralBlock(world, random, ox, oy, oz, colour, seaLevel)) {
             return;
         }
         int clawDir = random.nextInt(4);
@@ -142,7 +143,7 @@ public final class WorldGenCoral {
                 inwayLength = random.nextInt(3) + 3;
             }
 
-            for (int i = 0; i < sidewayLength && placeCoralBlock(world, random, bx, by, bz, colour); i++) {
+            for (int i = 0; i < sidewayLength && placeCoralBlock(world, random, bx, by, bz, colour, seaLevel); i++) {
                 if (segUp) {
                     by++;
                 } else {
@@ -163,7 +164,7 @@ public final class WorldGenCoral {
             for (int i = 0; i < inwayLength; i++) {
                 bx += DX[clawDir];
                 bz += DZ[clawDir];
-                if (!placeCoralBlock(world, random, bx, by, bz, colour)) {
+                if (!placeCoralBlock(world, random, bx, by, bz, colour, seaLevel)) {
                     break;
                 }
                 if (random.nextFloat() < 0.25F) {
@@ -174,7 +175,8 @@ public final class WorldGenCoral {
     }
 
     /** Exact port of Minecraft 26.4 mushroom cuboid in {@code warm_ocean_vegetation.json}. */
-    private static void placeCoralMushroom(World world, Random random, int ox, int oy, int oz, int colour) {
+    private static void placeCoralMushroom(World world, Random random, int ox, int oy, int oz, int colour,
+        int seaLevel) {
         int ySize = random.nextInt(3) + 4; // 4..6
         int xSize = random.nextInt(3) + 4; // 4..6
         int zSize = random.nextInt(3) + 4; // 4..6
@@ -192,7 +194,7 @@ public final class WorldGenCoral {
                     int faces = (onX ? 1 : 0) + (onY ? 1 : 0) + (onZ ? 1 : 0);
                     if (faces != 1) continue;
                     if (random.nextFloat() >= 0.9F) continue;
-                    placeCoralBlock(world, random, startX + dx, startY + dy, startZ + dz, colour);
+                    placeCoralBlock(world, random, startX + dx, startY + dy, startZ + dz, colour, seaLevel);
                 }
             }
         }
@@ -200,12 +202,14 @@ public final class WorldGenCoral {
 
     /**
      * Exact port of Minecraft 26.4 {@code coral/*_block.json} + {@code coral/block_decoration.json}: requires the
-     * target to be water/coral with water above, places the coral block, then decorates top and sides.
+     * target to be water/coral in an ocean biome with water above, places the coral block, then decorates top and
+     * sides.
      */
-    private static boolean placeCoralBlock(World world, Random random, int x, int y, int z, int colour) {
-        if (y <= 1 || y >= 61) return false;
+    private static boolean placeCoralBlock(World world, Random random, int x, int y, int z, int colour, int seaLevel) {
+        if (y <= 1 || y >= seaLevel - 2) return false;
         Block current = OceanBlockPlacer.getBlockLoaded(world, x, y, z);
         if (current == null) return false;
+        if (!AquaBiomes.isOcean(world.getBiomeGenForCoords(x, z))) return false;
         boolean canReplace = OceanBlockPlacer.isWaterLoaded(world, x, y, z) || current == ModBlocks.coralPlant
             || current == ModBlocks.coralFan;
         if (!canReplace || !OceanBlockPlacer.isWaterLoaded(world, x, y + 1, z)) {
@@ -220,7 +224,10 @@ public final class WorldGenCoral {
             Block decor = random.nextBoolean() ? ModBlocks.coralPlant : ModBlocks.coralFan;
             OceanBlockPlacer.setBlockFast(world, x, y + 1, z, decor, random.nextInt(5));
         } else if (topRoll < 23) {
-            OceanBlockPlacer.setBlockFast(world, x, y + 1, z, ModBlocks.seaPickle, random.nextInt(4));
+            int meta = random.nextInt(4);
+            if (OceanBlockPlacer.setBlockFast(world, x, y + 1, z, ModBlocks.seaPickle, meta)) {
+                OceanBlockPlacer.propagateLocalBlockLight(world, x, y + 1, z, 6 + meta * 3);
+            }
         }
 
         // Side wall coral fans (20% chance per horizontal water neighbour).
@@ -228,7 +235,8 @@ public final class WorldGenCoral {
             if (random.nextFloat() < 0.2F) {
                 int sx = x + DX[dir];
                 int sz = z + DZ[dir];
-                if (OceanBlockPlacer.isWaterLoaded(world, sx, y, sz)) {
+                if (OceanBlockPlacer.isWaterLoaded(world, sx, y, sz)
+                    && AquaBiomes.isOcean(world.getBiomeGenForCoords(sx, sz))) {
                     OceanBlockPlacer.setBlockFast(world, sx, y, sz, ModBlocks.coralFan, random.nextInt(5));
                 }
             }

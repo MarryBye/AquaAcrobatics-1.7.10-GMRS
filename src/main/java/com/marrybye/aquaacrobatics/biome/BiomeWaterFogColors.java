@@ -17,6 +17,8 @@ public abstract class BiomeWaterFogColors {
     private static final int PERCEIVED_WATER_COLOR_112 = 0x2b3bf4;
     private static final HashMap<ResourceLocation, Integer> fogColorMap = new HashMap<>();
     private static final HashMap<ResourceLocation, Integer> baseColorMap = new HashMap<>();
+    private static final HashMap<String, Integer> fogByName = new HashMap<>();
+    private static final HashMap<String, Integer> baseByName = new HashMap<>();
     // spotless:off
     private static final String[] DEFAULT_COLORS = {
         "minecraft:ocean,0x3F76E4,0x050533",
@@ -29,21 +31,9 @@ public abstract class BiomeWaterFogColors {
         "minecraft:deep_cold_ocean,0x3D57D6,0x051033",
         "minecraft:frozen_ocean,0x3938C9,0x040A2A",
         "minecraft:deep_frozen_ocean,0x3938C9,0x040A2A",
-        "minecraft:ice_ocean,0x3938C9,0x040A2A",
-        "minecraft:temperate_ocean,0x3F76E4,0x050533",
-        "minecraft:hot_ocean,0x43D5EE,0x061A1A",
-        "minecraft:wet_ocean,0x45ADF2,0x061A33",
-        "minecraft:ocean_oasis,0x43D5EE,0x061A1A",
-        "minecraft:ice_river,0x3938C9,0x040A2A",
-        "minecraft:cold_river,0x3D57D6,0x051033",
-        "minecraft:temperate_river,0x3F76E4,0x050533",
-        "minecraft:hot_river,0x43D5EE,0x061A1A",
-        "minecraft:wet_river,0x45ADF2,0x061A33",
-        "minecraft:river_oasis,0x43D5EE,0x061A1A",
         "minecraft:mutated_swampland,6388580,2302743",
         "minecraft:swampland,6388580,2302743",
         "minecraft:frozen_river,3750089,",
-        "minecraft:frozen_ocean,3750089,",
         "minecraft:cold_beach,4020182,",
         "minecraft:taiga_cold,4020182,",
         "minecraft:taiga_cold_hills,4020182,",
@@ -117,15 +107,18 @@ public abstract class BiomeWaterFogColors {
             return;
         }
         ResourceLocation location = new ResourceLocation(fields[0]);
+        String path = location.getResourcePath();
         try {
             int mainColor = Integer.decode(fields[1]);
             baseColorMap.put(location, mainColor);
+            baseByName.put(path, mainColor);
         } catch (NumberFormatException e) {
             if (!baseColorMap.containsKey(location)) baseColorMap.put(location, DEFAULT_WATER_COLOR);
         }
         try {
             int fogColor = Integer.decode(fields[2]);
             fogColorMap.put(location, fogColor);
+            fogByName.put(path, fogColor);
         } catch (NumberFormatException e) {
             if (!fogColorMap.containsKey(location)) fogColorMap.put(location, DEFAULT_WATER_FOG_COLOR);
         }
@@ -134,6 +127,8 @@ public abstract class BiomeWaterFogColors {
     public static void recomputeColors() {
         fogColorMap.clear();
         baseColorMap.clear();
+        fogByName.clear();
+        baseByName.clear();
         for (String colorEntry : DEFAULT_COLORS) {
             processStringColor(colorEntry);
         }
@@ -153,6 +148,8 @@ public abstract class BiomeWaterFogColors {
         ResourceLocation location = locationFor(biome);
         Integer color = fogColorMap.get(location);
         if (color != null) return color;
+        color = fogByName.get(location.getResourcePath());
+        if (color != null) return color;
         return DEFAULT_WATER_FOG_COLOR;
     }
 
@@ -162,9 +159,12 @@ public abstract class BiomeWaterFogColors {
         if (color != null) {
             return color;
         }
+        color = baseByName.get(location.getResourcePath());
+        if (color != null) {
+            baseColorMap.put(location, color);
+            return color;
+        }
         if (oldColor != DEFAULT_WATER_COLOR_112) {
-            AquaAcrobatics.LOGGER.info(
-                "Potentially missing water color mapping for " + location + ", attempting to fake old appearance");
             color = emulateLegacyColor(oldColor);
         } else color = DEFAULT_WATER_COLOR;
         baseColorMap.put(location, color);

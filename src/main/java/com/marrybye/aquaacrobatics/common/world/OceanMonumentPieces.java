@@ -304,7 +304,7 @@ public final class OceanMonumentPieces {
                             || existing == Blocks.water) {
                             continue;
                         }
-                        if (wy >= 63) {
+                        if (wy >= OceanBlockPlacer.seaLevel(world)) {
                             OceanBlockPlacer.setBlockFast(world, wx, wy, wz, AIR_BLOCK.block, 0);
                         } else {
                             OceanBlockPlacer.setBlockFast(world, wx, wy, wz, FILL_BLOCK.block, 0);
@@ -359,6 +359,11 @@ public final class OceanMonumentPieces {
 
         void spawnElder(World world, BBox chunkBB, int x, int y, int z) {
             if (world.isRemote) return;
+            if (world.difficultySetting == net.minecraft.world.EnumDifficulty.PEACEFUL) return;
+            if (com.marrybye.aquaacrobatics.config.ConfigHandler.oceanConfig != null
+                && !com.marrybye.aquaacrobatics.config.ConfigHandler.oceanConfig.spawnGuardians) {
+                return;
+            }
             int wx = getWorldX(x, z);
             int wy = getWorldY(y);
             int wz = getWorldZ(x, z);
@@ -368,16 +373,19 @@ public final class OceanMonumentPieces {
                 elder.setHealth(elder.getMaxHealth());
                 elder.setLocationAndAngles(wx + 0.5D, wy, wz + 0.5D, 0.0F, 0.0F);
                 world.spawnEntityInWorld(elder);
-                // Populate accompanying regular monument guardians so the temple is immediately guarded.
-                for (int i = 0; i < 2; i++) {
+                // Populate accompanying regular guardians strictly inside this chunk in open water.
+                int[][] offsets = { { -2, 0 }, { 2, 0 }, { 0, -2 }, { 0, 2 } };
+                int spawned = 0;
+                for (int[] off : offsets) {
+                    if (spawned >= 2) break;
+                    int gx = wx + off[0];
+                    int gz = wz + off[1];
+                    if (!chunkBB.isInsideXZ(gx, gz)) continue;
+                    if (!OceanBlockPlacer.isWaterLoaded(world, gx, wy, gz)) continue;
                     EntityGuardian guard = new EntityGuardian(world);
-                    guard.setLocationAndAngles(
-                        wx + 0.5D + (i == 0 ? -2.0D : 2.0D),
-                        wy,
-                        wz + 0.5D,
-                        world.rand.nextFloat() * 360.0F,
-                        0.0F);
+                    guard.setLocationAndAngles(gx + 0.5D, wy, gz + 0.5D, world.rand.nextFloat() * 360.0F, 0.0F);
                     world.spawnEntityInWorld(guard);
+                    spawned++;
                 }
             }
         }

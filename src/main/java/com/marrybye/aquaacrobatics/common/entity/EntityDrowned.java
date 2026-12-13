@@ -363,7 +363,9 @@ public class EntityDrowned extends EntityMob {
         if (this.rand.nextFloat() < 0.05F + looting * 0.01F) {
             dropItem(Items.gold_ingot, 1);
         }
-        if (!hasTrident() && this.rand.nextFloat() < 0.03F + looting * 0.01F) {
+        ItemStack held = getHeldItem();
+        boolean holdingShell = held != null && held.getItem() == ModItems.nautilusShell;
+        if (!hasTrident() && !holdingShell && this.rand.nextFloat() < 0.03F + looting * 0.01F) {
             entityDropItem(new ItemStack(ModItems.nautilusShell), 0.0F);
         }
     }

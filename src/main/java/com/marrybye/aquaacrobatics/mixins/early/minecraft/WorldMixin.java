@@ -70,16 +70,20 @@ public class WorldMixin {
 
         this.aqua$prevBlocks[idx] = previous;
         this.aqua$prevMetas[idx] = previousMeta;
-        if (!world.isRemote && FluidlogManager.isWaterlogged(world, x, y, z)
-            && !FluidlogManager.isFluidloggable(previous)) {
+        com.marrybye.aquaacrobatics.common.fluid.FluidlogData fdata = FluidlogManager.enabled()
+            ? FluidlogManager.getData(world)
+            : null;
+        int prevLevel = (fdata == null || fdata.isEmpty()) ? -1
+            : fdata.level(com.marrybye.aquaacrobatics.common.fluid.FluidlogData.key(x, y, z));
+        if (!world.isRemote && prevLevel >= 0 && !FluidlogManager.isFluidloggable(previous)) {
             // Data left by an older save, or by a block that has already disappeared. Never let it waterlog a new
             // block that is placed in the same cell later.
             FluidlogManager.discardWaterlog(world, x, y, z);
             this.aqua$prevWaterlogged[idx] = false;
             this.aqua$prevWaterLevels[idx] = -1;
         } else {
-            this.aqua$prevWaterlogged[idx] = FluidlogManager.isWaterlogged(world, x, y, z);
-            this.aqua$prevWaterLevels[idx] = FluidlogManager.getWaterLevel(world, x, y, z);
+            this.aqua$prevWaterlogged[idx] = prevLevel >= 0;
+            this.aqua$prevWaterLevels[idx] = prevLevel;
         }
 
         // Pre-mark fluidlog data before chunk rebuild when placing a waterloggable block into source water / bubble

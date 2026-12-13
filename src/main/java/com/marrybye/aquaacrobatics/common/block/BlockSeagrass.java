@@ -72,14 +72,16 @@ public class BlockSeagrass extends Block implements IWaterCellBlock {
 
     @Override
     public boolean canBlockStay(World world, int x, int y, int z) {
+        if (!WaterHelper.isTouchingWater(world, x, y, z)) return false;
         Block below = world.getBlock(x, y - 1, z);
-        if (below == this) return true;
-        return (below == Blocks.sand || below == Blocks.dirt
+        if (below == this) {
+            return world.getBlockMetadata(x, y, z) == 2 && world.getBlockMetadata(x, y - 1, z) == 1;
+        }
+        return below == Blocks.sand || below == Blocks.dirt
             || below == Blocks.gravel
             || below == Blocks.clay
             || below == Blocks.sandstone
-            || below.isSideSolid(world, x, y - 1, z, net.minecraftforge.common.util.ForgeDirection.UP))
-            && WaterHelper.isTouchingWater(world, x, y, z);
+            || below.isSideSolid(world, x, y - 1, z, net.minecraftforge.common.util.ForgeDirection.UP);
     }
 
     @Override
@@ -87,13 +89,18 @@ public class BlockSeagrass extends Block implements IWaterCellBlock {
         int meta = world.getBlockMetadata(x, y, z);
         if (!canBlockStay(world, x, y, z)) {
             Block replacement = WaterHelper.isTouchingWater(world, x, y, z) ? Blocks.water : Blocks.air;
-            if (meta == 2 && world.getBlock(x, y - 1, z) == this) {
-                world.setBlock(x, y, z, replacement, 0, 2);
-            } else {
+            if (meta != 2) {
                 dropBlockAsItem(world, x, y, z, meta, 0);
-                world.setBlock(x, y, z, replacement, 0, 2);
             }
+            world.setBlock(x, y, z, replacement, 0, 2);
         }
+    }
+
+    @Override
+    public boolean removedByPlayer(World world, net.minecraft.entity.player.EntityPlayer player, int x, int y, int z,
+        boolean willHarvest) {
+        Block replacement = WaterHelper.isTouchingWater(world, x, y, z) ? Blocks.water : Blocks.air;
+        return world.setBlock(x, y, z, replacement, 0, 3);
     }
 
     @Override

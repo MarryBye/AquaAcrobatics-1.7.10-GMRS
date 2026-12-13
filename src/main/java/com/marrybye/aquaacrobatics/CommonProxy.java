@@ -1,7 +1,6 @@
 package com.marrybye.aquaacrobatics;
 
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.entity.living.LivingEvent;
 
 import com.gtnewhorizon.gtnhlib.eventbus.EventBusSubscriber;
 import com.marrybye.aquaacrobatics.biome.BiomeWaterFogColors;
@@ -14,7 +13,6 @@ import com.marrybye.aquaacrobatics.network.NetworkHandler;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
-import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 
 @EventBusSubscriber
 public class CommonProxy {
@@ -45,7 +43,6 @@ public class CommonProxy {
         com.marrybye.aquaacrobatics.common.fluid.FluidlogManager.init();
 
         MinecraftForge.EVENT_BUS.register(new CommonHandler());
-        MinecraftForge.EVENT_BUS.register(new CrawlHandler());
         MinecraftForge.EVENT_BUS.register(new com.marrybye.aquaacrobatics.common.enchantment.TridentHandler());
         com.marrybye.aquaacrobatics.common.fluid.FluidlogEventHandler fluidlogEvents = new com.marrybye.aquaacrobatics.common.fluid.FluidlogEventHandler();
         MinecraftForge.EVENT_BUS.register(fluidlogEvents);
@@ -74,16 +71,6 @@ public class CommonProxy {
 
         com.marrybye.aquaacrobatics.common.world.AquaBiomes.registerModdedOceanSpawns();
         BiomeWaterFogColors.recomputeColors();
-    }
-
-    public class CrawlHandler {
-
-        @SubscribeEvent
-        public void onPlayerJump(LivingEvent.LivingJumpEvent event) {
-            // Cancel crawl if they jump is not needed since we want to disable jump while crawling at movement level.
-            // Or if we want to cancel the event entirely here:
-            // Well, jump event is fired *after* jumping in 1.7.10, so cancelling here might not stop the jump.
-        }
     }
 
 }

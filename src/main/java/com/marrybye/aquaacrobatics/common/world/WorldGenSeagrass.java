@@ -20,11 +20,13 @@ public final class WorldGenSeagrass {
         int baseX = chunkX * 16;
         int baseZ = chunkZ * 16;
 
+        int seaLevel = OceanBlockPlacer.seaLevel(world);
         for (int i = 0; i < count; i++) {
             int x = baseX + random.nextInt(16);
             int z = baseZ + random.nextInt(16);
+            if (!AquaBiomes.isOcean(world.getBiomeGenForCoords(x, z))) continue;
             int floor = OceanBlockPlacer.findFloorLoaded(world, x, z);
-            if (floor < 8 || floor > 60) continue;
+            if (floor < 8 || floor > seaLevel - 3) continue;
 
             Block below = OceanBlockPlacer.getBlockLoaded(world, x, floor, z);
             if (below == null || !below.isOpaqueCube()
@@ -34,7 +36,7 @@ public final class WorldGenSeagrass {
             }
             if (!OceanBlockPlacer.isWaterLoaded(world, x, floor + 1, z)) continue;
 
-            if (random.nextFloat() < tallChance && floor + 2 < 62
+            if (random.nextFloat() < tallChance && floor + 2 < seaLevel - 1
                 && OceanBlockPlacer.isWaterLoaded(world, x, floor + 2, z)) {
                 OceanBlockPlacer.setBlockFast(world, x, floor + 1, z, ModBlocks.seagrass, 1);
                 OceanBlockPlacer.setBlockFast(world, x, floor + 2, z, ModBlocks.seagrass, 2);

@@ -48,16 +48,22 @@ public final class OceanBlockPlacer {
         return block == Blocks.water || block == Blocks.flowing_water;
     }
 
+    public static int seaLevel(World world) {
+        if (world == null || world.provider == null) return 63;
+        return Math.max(40, Math.min(120, world.provider.getAverageGroundLevel() - 1));
+    }
+
     /**
-     * Finds the Y coordinate of the ocean floor (the highest non-water, non-air, non-ice block at or below 62) strictly
-     * within an already-loaded chunk. Returns -1 if the chunk is not loaded or no floor is found.
+     * Finds the Y coordinate of the ocean floor (the highest opaque non-water, non-air, non-ice block below sea level)
+     * strictly within an already-loaded chunk. Returns -1 if the chunk is not loaded or no floor is found.
      */
     public static int findFloorLoaded(World world, int x, int z) {
         if (!isChunkLoaded(world, x, z)) return -1;
         Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
         int lx = x & 15;
         int lz = z & 15;
-        for (int y = 62; y > 2; y--) {
+        int topY = Math.min(253, seaLevel(world) - 1);
+        for (int y = topY; y > 2; y--) {
             Block block = chunk.getBlock(lx, y, lz);
             if (block == Blocks.water || block == Blocks.flowing_water || block == Blocks.air || block == Blocks.ice) {
                 continue;
@@ -97,7 +103,7 @@ public final class OceanBlockPlacer {
         }
         storage.func_150818_a(lx, y & 15, lz, block);
         storage.setExtBlockMetadata(lx, y & 15, lz, meta & 15);
-        int light = block.getLightValue();
+        int light = block.getLightValue(world, x, y, z);
         if (light > 0) {
             storage.setExtBlocklightValue(lx, y & 15, lz, light);
         }
@@ -120,7 +126,8 @@ public final class OceanBlockPlacer {
         for (int lx = 0; lx < 16; lx++) {
             for (int lz = 0; lz < 16; lz++) {
                 boolean seenWater = false;
-                for (int y = 62; y > 2; y--) {
+                int topY = Math.min(253, seaLevel(world) - 1);
+                for (int y = topY; y > 2; y--) {
                     ExtendedBlockStorage storage = arrays[y >> 4];
                     Block b = storage == null ? Blocks.air : storage.getBlockByExtId(lx, y & 15, lz);
                     if (b == Blocks.water || b == Blocks.flowing_water) {
@@ -154,7 +161,8 @@ public final class OceanBlockPlacer {
 
     /**
      * Recomputes the skylight map and propagates all blocklight emitters (such as Sea Lanterns) inside the chunk and
-     * any already-loaded neighbour chunks without causing cascading chunk generation.
+     * any already-loaded neighbour chunks without causing cascading chunk generation or queueing expensive client
+     * relight storms.
      */
     public static void relightChunk(World world, int chunkX, int chunkZ) {
         if (!world.getChunkProvider()
@@ -162,7 +170,6 @@ public final class OceanBlockPlacer {
         Chunk chunk = world.getChunkFromChunkCoords(chunkX, chunkZ);
         chunk.generateSkylightMap();
         propagateChunkBlockLights(world, chunk, chunkX, chunkZ);
-        chunk.enqueueRelightChecks();
         chunk.isModified = true;
     }
 
@@ -170,6 +177,7 @@ public final class OceanBlockPlacer {
         ExtendedBlockStorage[] arrays = chunk.getBlockStorageArray();
         int baseX = chunkX << 4;
         int baseZ = chunkZ << 4;
+        Block seaPickle = com.marrybye.aquaacrobatics.common.block.ModBlocks.seaPickle;
         for (int s = 0; s < arrays.length; s++) {
             ExtendedBlockStorage storage = arrays[s];
             if (storage == null || storage.isEmpty()) continue;
@@ -180,7 +188,9 @@ public final class OceanBlockPlacer {
                 for (int lz = 0; lz < 16; lz++) {
                     for (int lx = 0; lx < 16; lx++) {
                         Block b = storage.getBlockByExtId(lx, ly, lz);
-                        int lv = b.getLightValue();
+                        if (b == Blocks.air || b == Blocks.stone || b == Blocks.water) continue;
+                        int lv = b == seaPickle ? b.getLightValue(world, baseX + lx, wy, baseZ + lz)
+                            : b.getLightValue();
                         if (lv > 0) {
                             propagateLocalBlockLight(world, baseX + lx, wy, baseZ + lz, lv);
                         }
@@ -191,10 +201,10 @@ public final class OceanBlockPlacer {
     }
 
     /**
-     * Bounded non-cascading BFS that writes blocklight directly into already-loaded chunks so underwater Sea Lanterns
-     * and Sea Pickles shine brightly right after worldgen.
+     * Bounded non-cascading BFS that writes blocklight directly into already-loaded chunks so underwater Sea Lanterns,
+     * Magma Blocks and Sea Pickles shine brightly right after worldgen without full-chunk relight overhead.
      */
-    private static void propagateLocalBlockLight(World world, int startX, int startY, int startZ, int startLight) {
+    public static void propagateLocalBlockLight(World world, int startX, int startY, int startZ, int startLight) {
         int[] qx = new int[512];
         int[] qy = new int[512];
         int[] qz = new int[512];

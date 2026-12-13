@@ -101,6 +101,13 @@ public class BlockKelp extends Block implements IWaterCellBlock {
     }
 
     @Override
+    public boolean removedByPlayer(World world, net.minecraft.entity.player.EntityPlayer player, int x, int y, int z,
+        boolean willHarvest) {
+        Block replacement = WaterHelper.isTouchingWater(world, x, y, z) ? Blocks.water : Blocks.air;
+        return world.setBlock(x, y, z, replacement, 0, 3);
+    }
+
+    @Override
     public void breakBlock(World world, int x, int y, int z, Block block, int meta) {
         for (int above = y + 1; above < world.getHeight() && world.getBlock(x, above, z) == this; above++) {
             dropBlockAsItem(world, x, above, z, world.getBlockMetadata(x, above, z), 0);

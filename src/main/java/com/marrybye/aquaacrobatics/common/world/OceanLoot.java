@@ -64,6 +64,37 @@ public final class OceanLoot {
         }
     }
 
+    public static void fillShipwreckSupply(TileEntityChest chest, Random random) {
+        clear(chest);
+        int rolls = 3 + random.nextInt(8);
+        for (int i = 0; i < rolls; i++) {
+            int roll = random.nextInt(100);
+            if (roll < 16) put(chest, random, new ItemStack(Items.paper, 1 + random.nextInt(12)));
+            else if (roll < 32) put(chest, random, new ItemStack(Items.potato, 2 + random.nextInt(5)));
+            else if (roll < 46) put(chest, random, new ItemStack(Items.coal, 2 + random.nextInt(7)));
+            else if (roll < 60) put(chest, random, new ItemStack(Items.wheat, 8 + random.nextInt(14)));
+            else if (roll < 72) put(chest, random, new ItemStack(Items.carrot, 4 + random.nextInt(5)));
+            else if (roll < 82) put(chest, random, new ItemStack(Items.rotten_flesh, 5 + random.nextInt(20)));
+            else if (roll < 90) put(chest, random, new ItemStack(Items.gunpowder, 1 + random.nextInt(5)));
+            else if (roll < 96) put(chest, random, new ItemStack(Items.leather_helmet));
+            else put(chest, random, new ItemStack(Items.leather_boots));
+        }
+    }
+
+    public static void fillShipwreckMap(TileEntityChest chest, Random random) {
+        clear(chest);
+        put(chest, random, new ItemStack(Items.map));
+        int rolls = 2 + random.nextInt(4);
+        for (int i = 0; i < rolls; i++) {
+            int roll = random.nextInt(100);
+            if (roll < 35) put(chest, random, new ItemStack(Items.paper, 1 + random.nextInt(10)));
+            else if (roll < 55) put(chest, random, new ItemStack(Items.feather, 1 + random.nextInt(5)));
+            else if (roll < 75) put(chest, random, new ItemStack(Items.book, 1 + random.nextInt(5)));
+            else if (roll < 88) put(chest, random, new ItemStack(Items.compass));
+            else put(chest, random, new ItemStack(Items.clock));
+        }
+    }
+
     private static void clear(TileEntityChest chest) {
         for (int slot = 0; slot < chest.getSizeInventory(); slot++) chest.setInventorySlotContents(slot, null);
     }
