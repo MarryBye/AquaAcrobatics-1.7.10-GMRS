@@ -10,6 +10,7 @@ import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraft.world.biome.WorldChunkManager;
 
 import com.marrybye.aquaacrobatics.common.fluid.FluidlogManager;
+import com.marrybye.aquaacrobatics.integration.rwg.RwgCompat;
 
 /**
  * Direct port of Minecraft 26.4 {@code ShipwreckPieces} using the official 20 shipwreck {@code .nbt} structure
@@ -59,7 +60,7 @@ public final class WorldGenShipwreck {
                 int originChunkX = rx * SPACING + shipRand.nextInt(range);
                 int originChunkZ = rz * SPACING + shipRand.nextInt(range);
 
-                if (Math.abs(chunkX - originChunkX) > 2 || Math.abs(chunkZ - originChunkZ) > 2) continue;
+                if (Math.abs(chunkX - originChunkX) > 3 || Math.abs(chunkZ - originChunkZ) > 3) continue;
 
                 int originX = originChunkX * 16;
                 int originZ = originChunkZ * 16;
@@ -76,15 +77,21 @@ public final class WorldGenShipwreck {
                 if (template == null) continue;
                 int paletteIdx = template.paletteCount() > 1 ? shipRand.nextInt(template.paletteCount()) : 0;
 
-                // Deterministic sea-floor elevation without loading neighbour chunks: sample local floor inside the
-                // current chunk or default ocean floor height so multi-chunk slices always align seamlessly.
-                int baseY = isBeach ? 62 : (AquaBiomes.isDeep(biome) ? 33 : 42);
-                if (chunkX == originChunkX && chunkZ == originChunkZ) {
-                    int sampled = OceanBlockPlacer.findFloorLoaded(world, originX + 8, originZ + 8);
-                    if (sampled > 18 && sampled <= 63) {
-                        // Keep multi-chunk slices aligned by anchoring only for small single-chunk ships or using the
-                        // deterministic height for multi-chunk hulls.
-                        if (template.rotatedSizeX(rotation) <= 15 && template.rotatedSizeZ(rotation) <= 15) {
+                // Deterministic sea-floor elevation without loading neighbour chunks. RWG exposes the final terrain
+                // height through its chunk manager; using the origin height for every slice keeps multi-chunk hulls
+                // aligned instead of placing each slice at a different default Y.
+                int terrainFloor = RwgCompat.terrainHeight(wcm, originX + 8, originZ + 8);
+                int baseY;
+                if (terrainFloor != RwgCompat.UNKNOWN_HEIGHT) {
+                    baseY = isBeach ? Math.max(50, Math.min(70, terrainFloor))
+                        : Math.max(20, Math.min(60, terrainFloor));
+                } else {
+                    baseY = isBeach ? 62 : (AquaBiomes.isDeep(biome) ? 33 : 42);
+                    if (!RwgCompat.isRwg(wcm) && chunkX == originChunkX && chunkZ == originChunkZ) {
+                        int sampled = OceanBlockPlacer.findFloorLoaded(world, originX + 8, originZ + 8);
+                        if (sampled > 18 && sampled <= 63
+                            && template.rotatedSizeX(rotation) <= 15
+                            && template.rotatedSizeZ(rotation) <= 15) {
                             baseY = sampled;
                         }
                     }

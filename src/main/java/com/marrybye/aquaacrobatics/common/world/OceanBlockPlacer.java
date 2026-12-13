@@ -62,6 +62,11 @@ public final class OceanBlockPlacer {
             if (block == Blocks.water || block == Blocks.flowing_water || block == Blocks.air || block == Blocks.ice) {
                 continue;
             }
+            // Kelp, seagrass, coral fans, sea pickles and similar plants are not the sea floor. Anchoring a structure
+            // on them is what produced partially buried or crooked monuments and ruins.
+            if (!block.isOpaqueCube()) {
+                continue;
+            }
             return y;
         }
         return -1;

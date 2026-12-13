@@ -11,6 +11,7 @@ import net.minecraft.world.biome.WorldChunkManager;
 
 import com.marrybye.aquaacrobatics.common.entity.EntityDrowned;
 import com.marrybye.aquaacrobatics.common.fluid.FluidlogManager;
+import com.marrybye.aquaacrobatics.integration.rwg.RwgCompat;
 
 /**
  * Direct port of Minecraft 26.4 {@code OceanRuinPieces} using the official 48 underwater ruin {@code .nbt} templates
@@ -82,9 +83,12 @@ public final class WorldGenOceanRuins {
                 if (mainTpl == null) continue;
 
                 int mainRot = ruinRand.nextInt(4);
-                int defaultFloor = AquaBiomes.isDeep(biome) ? 33 : 44;
+                int terrainFloor = RwgCompat.terrainHeight(wcm, originX + 8, originZ + 8);
+                int defaultFloor = terrainFloor >= 14 && terrainFloor <= 56 ? terrainFloor
+                    : (AquaBiomes.isDeep(biome) ? 33 : 44);
                 int mainFloor = defaultFloor;
-                if (chunkX == originChunkX && chunkZ == originChunkZ
+                if (!RwgCompat.isRwg(wcm) && chunkX == originChunkX
+                    && chunkZ == originChunkZ
                     && mainTpl.rotatedSizeX(mainRot) <= 15
                     && mainTpl.rotatedSizeZ(mainRot) <= 15) {
                     int sampled = OceanBlockPlacer.findFloorLoaded(world, originX + 6, originZ + 6);
@@ -110,8 +114,8 @@ public final class WorldGenOceanRuins {
                     true,
                     (w, r, wx, wy, wz, marker, rot) -> handleMarker(w, r, wx, wy, wz, marker));
 
-                // 26.4 OceanRuinPieces.addClusterRuins: 70% chance for a cluster of 4..8 nearby small ruins.
-                if (ruinRand.nextFloat() < 0.7F) {
+                // 26.4 OceanRuinPieces.addClusterRuins: 90% chance for a cluster of 4..8 nearby small ruins.
+                if (ruinRand.nextFloat() < 0.9F) {
                     int extras = 4 + ruinRand.nextInt(5);
                     for (int i = 0; i < extras; i++) {
                         int ox = originX + ruinRand.nextInt(33) - 16;
@@ -121,13 +125,19 @@ public final class WorldGenOceanRuins {
                         ModernStructureTemplate extraTpl = ModernStructureTemplate.load(extraName);
                         if (extraTpl == null) continue;
                         int eFloor = defaultFloor;
-                        if (ox >= chunkMinX && ox <= chunkMaxX && oz >= chunkMinZ && oz <= chunkMaxZ) {
-                            int sampled = OceanBlockPlacer.findFloorLoaded(world, ox, oz);
-                            if (sampled >= 14 && sampled <= 56
-                                && OceanBlockPlacer.isWaterLoaded(world, ox, sampled + 1, oz)) {
-                                eFloor = sampled;
+                        int extraTerrain = RwgCompat.terrainHeight(wcm, ox, oz);
+                        if (extraTerrain >= 14 && extraTerrain <= 56) {
+                            eFloor = extraTerrain;
+                        } else if (!RwgCompat.isRwg(wcm) && ox >= chunkMinX
+                            && ox <= chunkMaxX
+                            && oz >= chunkMinZ
+                            && oz <= chunkMaxZ) {
+                                int sampled = OceanBlockPlacer.findFloorLoaded(world, ox, oz);
+                                if (sampled >= 14 && sampled <= 56
+                                    && OceanBlockPlacer.isWaterLoaded(world, ox, sampled + 1, oz)) {
+                                    eFloor = sampled;
+                                }
                             }
-                        }
                         if (extraTpl.placeInChunk(
                             world,
                             new Random(regionSeed + i * 7919L),

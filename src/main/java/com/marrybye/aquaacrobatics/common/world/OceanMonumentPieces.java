@@ -450,6 +450,17 @@ public final class OceanMonumentPieces {
             childPieces.add(new OceanMonumentPenthouse(direction, penthouse));
         }
 
+        /** Moves the whole monument, including every child room, to the actual sea-floor height. */
+        public void moveY(int dy) {
+            if (dy == 0) {
+                return;
+            }
+            bb.move(0, dy, 0);
+            for (OceanMonumentPiece child : childPieces) {
+                child.bb.move(0, dy, 0);
+            }
+        }
+
         private List<RoomDefinition> generateRoomGraph(Random random) {
             RoomDefinition[] grid = new RoomDefinition[75];
             for (int x = 0; x < 5; x++) {

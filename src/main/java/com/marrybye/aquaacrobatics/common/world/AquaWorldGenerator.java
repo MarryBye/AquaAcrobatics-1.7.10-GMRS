@@ -7,6 +7,7 @@ import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraft.world.chunk.IChunkProvider;
 
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
+import com.marrybye.aquaacrobatics.integration.rwg.RwgCompat;
 
 import cpw.mods.fml.common.IWorldGenerator;
 
@@ -44,27 +45,34 @@ public class AquaWorldGenerator implements IWorldGenerator {
         boolean touchesRiver = isRiverAt(world, centerX - 7, centerZ - 7) || isRiverAt(world, centerX + 7, centerZ - 7)
             || isRiverAt(world, centerX - 7, centerZ + 7)
             || isRiverAt(world, centerX + 7, centerZ + 7);
+        boolean deepOcean = AquaBiomes.isDeep(biome)
+            || RwgCompat.isDeepOcean(world.getWorldChunkManager(), centerX, centerZ);
 
         if (isOcean) {
             // Seal any stray floating air pockets submerged in ocean water before structures generate.
             OceanBlockPlacer.sealSubmergedAirPockets(world, chunkX, chunkZ);
 
-            // Structures first so vegetation can grow cleanly around them and never be overwritten.
             if (ConfigHandler.oceanConfig.generateMonuments) {
                 WorldGenMonument.tryGenerate(world, random, chunkX, chunkZ);
             }
-            if (ConfigHandler.oceanConfig.generateOceanRuins) {
-                WorldGenOceanRuins.tryGenerate(world, random, chunkX, chunkZ);
-            }
+        }
+
+        // Structure methods check the biome at the structure origin themselves. They must also run in non-ocean
+        // slices, otherwise multi-chunk wrecks and ruins lose everything outside the origin chunk.
+        if (ConfigHandler.oceanConfig.generateOceanRuins) {
+            WorldGenOceanRuins.tryGenerate(world, random, chunkX, chunkZ);
+            WorldGenShipwreck.tryGenerate(world, random, chunkX, chunkZ);
+        }
+
+        if (isOcean) {
             if (ConfigHandler.oceanConfig.generateUnderwaterMagma) {
-                WorldGenUnderwaterMagma.generate(world, random, chunkX, chunkZ, AquaBiomes.isDeep(biome));
+                WorldGenUnderwaterMagma.generate(world, random, chunkX, chunkZ, deepOcean);
             }
 
             boolean frozen = AquaBiomes.isFrozen(biome, seed, centerX, centerZ);
             if (!frozen && !touchesRiver) {
                 boolean warmReef = AquaBiomes.isWarmReef(biome, seed, centerX, centerZ);
                 boolean lukewarm = !warmReef && AquaBiomes.isLukewarm(biome, seed, centerX, centerZ);
-                boolean deep = AquaBiomes.isDeep(biome);
 
                 if (warmReef) {
                     if (ConfigHandler.oceanConfig.generateCoral) {
@@ -78,21 +86,16 @@ public class AquaWorldGenerator implements IWorldGenerator {
                         WorldGenKelp.generate(world, random, chunkX, chunkZ, lukewarm);
                     }
                     if (ConfigHandler.oceanConfig.generateSeagrass) {
-                        int sgCount = lukewarm ? 64 : (deep ? 48 : 40);
-                        float tallChance = deep ? 0.5F : 0.3F;
+                        int sgCount = lukewarm ? 64 : (deepOcean ? 48 : 40);
+                        float tallChance = deepOcean ? 0.5F : 0.3F;
                         WorldGenSeagrass.generate(world, random, chunkX, chunkZ, sgCount, tallChance);
                     }
                 }
             }
         }
 
-        if (isOcean || isBeach) {
-            if (ConfigHandler.oceanConfig.generateOceanRuins) {
-                WorldGenShipwreck.tryGenerate(world, random, chunkX, chunkZ);
-            }
-            if (ConfigHandler.oceanConfig.generateBuriedTreasure) {
-                WorldGenBuriedTreasure.tryGenerate(world, random, chunkX, chunkZ);
-            }
+        if ((isOcean || isBeach) && ConfigHandler.oceanConfig.generateBuriedTreasure) {
+            WorldGenBuriedTreasure.tryGenerate(world, random, chunkX, chunkZ);
         }
     }
 
