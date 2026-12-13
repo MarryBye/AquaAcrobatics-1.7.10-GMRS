@@ -35,8 +35,10 @@ public abstract class EntityThrowableMixin extends Entity {
             value = "INVOKE",
             target = "net/minecraft/world/World.rayTraceBlocks(Lnet/minecraft/util/Vec3;Lnet/minecraft/util/Vec3;)Lnet/minecraft/util/MovingObjectPosition;"))
     private MovingObjectPosition rayTraceThroughLiquid(World world, Vec3 start, Vec3 end) {
-        if (aqua$isNewProjectile) return world.func_147447_a(start, end, false, true, false);
-        else return world.rayTraceBlocks(start, end);
+        if (aqua$isNewProjectile
+            || (Object) this instanceof com.marrybye.aquaacrobatics.common.entity.EntityThrownTrident) {
+            return world.func_147447_a(start, end, false, true, false);
+        } else return world.rayTraceBlocks(start, end);
     }
 
     @Inject(

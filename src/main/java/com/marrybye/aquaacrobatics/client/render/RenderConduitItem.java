@@ -10,19 +10,31 @@ import org.lwjgl.opengl.GL12;
 
 import com.marrybye.aquaacrobatics.client.model.ModelConduit;
 
+/**
+ * Renders the conduit item as its closed nautilus shell cube ({@code base.png}, matching Minecraft 26.4
+ * {@code ConduitSpecialRenderer}) across inventory, first-person, third-person, and dropped entity views.
+ */
 public class RenderConduitItem implements IItemRenderer {
 
-    private static final ResourceLocation CAGE = new ResourceLocation(
-        "aquaacrobatics:textures/entity/conduit/cage.png");
+    private static final ResourceLocation SHELL = new ResourceLocation(
+        "aquaacrobatics:textures/entity/conduit/base.png");
     private final ModelConduit model = new ModelConduit();
 
     @Override
     public boolean handleRenderType(ItemStack item, ItemRenderType type) {
-        return type == ItemRenderType.INVENTORY;
+        return type == ItemRenderType.INVENTORY || type == ItemRenderType.EQUIPPED
+            || type == ItemRenderType.EQUIPPED_FIRST_PERSON
+            || type == ItemRenderType.ENTITY;
     }
 
     @Override
     public boolean shouldUseRenderHelper(ItemRenderType type, ItemStack item, ItemRendererHelper helper) {
+        if (type == ItemRenderType.ENTITY) {
+            return helper == ItemRendererHelper.ENTITY_ROTATION || helper == ItemRendererHelper.ENTITY_BOBBING;
+        }
+        if (type == ItemRenderType.EQUIPPED || type == ItemRenderType.EQUIPPED_FIRST_PERSON) {
+            return helper == ItemRendererHelper.EQUIPPED_BLOCK;
+        }
         return false;
     }
 
@@ -30,17 +42,26 @@ public class RenderConduitItem implements IItemRenderer {
     public void renderItem(ItemRenderType type, ItemStack item, Object... data) {
         Minecraft.getMinecraft()
             .getTextureManager()
-            .bindTexture(CAGE);
+            .bindTexture(SHELL);
         GL11.glPushMatrix();
         GL11.glEnable(GL11.GL_ALPHA_TEST);
         GL11.glAlphaFunc(GL11.GL_GREATER, 0.1F);
         GL11.glEnable(GL12.GL_RESCALE_NORMAL);
-        GL11.glTranslatef(8.0F, 8.0F, 0.0F);
-        GL11.glScalef(16.0F, -16.0F, 16.0F);
-        GL11.glRotatef(-15.0F, 1.0F, 0.0F, 0.0F);
-        GL11.glRotatef(-25.0F, 0.0F, 1.0F, 0.0F);
-        GL11.glRotatef(5.0F, 0.0F, 0.0F, 1.0F);
-        model.renderCage(0.0625F);
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+
+        if (type == ItemRenderType.INVENTORY) {
+            GL11.glTranslatef(8.0F, 8.0F, 0.0F);
+            GL11.glScalef(22.0F, 22.0F, 22.0F);
+            GL11.glRotatef(30.0F, 1.0F, 0.0F, 0.0F);
+            GL11.glRotatef(225.0F, 0.0F, 1.0F, 0.0F);
+        } else if (type == ItemRenderType.EQUIPPED || type == ItemRenderType.EQUIPPED_FIRST_PERSON) {
+            GL11.glTranslatef(0.5F, 0.5F, 0.5F);
+            GL11.glScalef(1.0F, -1.0F, -1.0F);
+        } else if (type == ItemRenderType.ENTITY) {
+            GL11.glScalef(0.8F, -0.8F, -0.8F);
+        }
+
+        model.renderShell(0.0625F);
         GL11.glDisable(GL12.GL_RESCALE_NORMAL);
         GL11.glPopMatrix();
     }

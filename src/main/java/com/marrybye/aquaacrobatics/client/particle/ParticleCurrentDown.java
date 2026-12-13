@@ -8,43 +8,48 @@ import net.minecraft.world.World;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
+/** Exact port of Minecraft 26.4 {@code WaterCurrentDownParticle}. */
 @SideOnly(Side.CLIENT)
 public class ParticleCurrentDown extends EntityFX {
 
-    private float field_203083_a;
+    private float angle;
 
-    public ParticleCurrentDown(World p_i48830_1_, double p_i48830_2_, double p_i48830_4_, double p_i48830_6_) {
-        super(p_i48830_1_, p_i48830_2_, p_i48830_4_, p_i48830_6_, 0.0D, 0.0D, 0.0D);
+    public ParticleCurrentDown(World world, double x, double y, double z) {
+        super(world, x, y, z, 0.0D, 0.0D, 0.0D);
         this.setParticleTextureIndex(32);
-        this.particleMaxAge = (int) (Math.random() * 60.0D) + 30;
-        // this.canCollide = false;
+        this.particleMaxAge = (int) (this.rand.nextFloat() * 60.0F) + 30;
+        this.noClip = true;
         this.motionX = 0.0D;
         this.motionY = -0.05D;
         this.motionZ = 0.0D;
         this.setSize(0.02F, 0.02F);
         this.particleScale *= this.rand.nextFloat() * 0.6F + 0.2F;
         this.particleGravity = 0.002F;
+        this.angle = this.rand.nextFloat() * ((float) Math.PI * 2.0F);
     }
 
+    @Override
     public void onUpdate() {
         this.prevPosX = this.posX;
         this.prevPosY = this.posY;
         this.prevPosZ = this.posZ;
-        float f = 0.6F;
-        this.motionX += (double) (0.6F * MathHelper.cos(this.field_203083_a));
-        this.motionZ += (double) (0.6F * MathHelper.sin(this.field_203083_a));
+        if (this.particleAge++ >= this.particleMaxAge) {
+            this.setDead();
+            return;
+        }
+        this.motionX += 0.6F * MathHelper.cos(this.angle);
+        this.motionZ += 0.6F * MathHelper.sin(this.angle);
         this.motionX *= 0.07D;
         this.motionZ *= 0.07D;
         this.moveEntity(this.motionX, this.motionY, this.motionZ);
-        if (this.worldObj.getBlock((int) this.posX, (int) this.posY, (int) this.posZ)
-            .getMaterial() != Material.water) {
+
+        int bx = MathHelper.floor_double(this.posX);
+        int by = MathHelper.floor_double(this.posY);
+        int bz = MathHelper.floor_double(this.posZ);
+        if (this.worldObj.getBlock(bx, by, bz)
+            .getMaterial() != Material.water || this.onGround) {
             this.setDead();
         }
-
-        if (this.particleAge++ >= this.particleMaxAge || this.onGround) {
-            this.setDead();
-        }
-
-        this.field_203083_a = (float) ((double) this.field_203083_a + 0.08D);
+        this.angle += 0.08F;
     }
 }

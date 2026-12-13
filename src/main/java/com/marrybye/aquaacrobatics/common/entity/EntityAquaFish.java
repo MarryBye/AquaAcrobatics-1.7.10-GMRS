@@ -1,16 +1,24 @@
 package com.marrybye.aquaacrobatics.common.entity;
 
+import java.util.List;
+
 import net.minecraft.block.material.Material;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.passive.EntityWaterMob;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.potion.Potion;
+import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
+import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
+import net.minecraft.world.biome.BiomeGenBase;
 
 import com.marrybye.aquaacrobatics.common.item.ModItems;
+import com.marrybye.aquaacrobatics.common.world.AquaBiomes;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
 
 public class EntityAquaFish extends EntityWaterMob {
@@ -20,31 +28,44 @@ public class EntityAquaFish extends EntityWaterMob {
     public static final int TYPE_TROPICAL = 2;
     public static final int TYPE_PUFFERFISH = 3;
 
+    public static final int PUFF_SMALL = 0;
+    public static final int PUFF_MID = 1;
+    public static final int PUFF_FULL = 2;
+
     private static final int DATA_TYPE = 20;
+    private static final int DATA_PUFF_STATE = 21;
     private static final int DATA_COLOUR = 22;
+    private static final int DATA_PATTERN = 23;
 
     private double swimX;
     private double swimY;
     private double swimZ;
+    private int inflateCounter;
+    private int deflateTimer;
+    private int panicInflateTicks;
+    private int lastPuffSize = -1;
 
     public EntityAquaFish(World world) {
         super(world);
         setSize(0.55F, 0.35F);
         setType(rand.nextInt(4));
-        setColour(rand.nextInt(12));
+        setColour(rand.nextInt(16));
+        setPattern(rand.nextInt(6) | (rand.nextInt(16) << 4));
     }
 
     @Override
     protected void entityInit() {
         super.entityInit();
         dataWatcher.addObject(DATA_TYPE, (byte) 0);
+        dataWatcher.addObject(DATA_PUFF_STATE, (byte) 0);
         dataWatcher.addObject(DATA_COLOUR, (byte) 0);
+        dataWatcher.addObject(DATA_PATTERN, (byte) 0);
     }
 
     @Override
     protected void applyEntityAttributes() {
         super.applyEntityAttributes();
-        getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(4.0D);
+        getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(3.0D);
         getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(0.4D);
     }
 
@@ -56,12 +77,46 @@ public class EntityAquaFish extends EntityWaterMob {
         dataWatcher.updateObject(DATA_TYPE, (byte) (type & 3));
     }
 
+    public int getPuffState() {
+        return dataWatcher.getWatchableObjectByte(DATA_PUFF_STATE) & 3;
+    }
+
+    public void setPuffState(int state) {
+        int clamped = Math.max(PUFF_SMALL, Math.min(PUFF_FULL, state));
+        dataWatcher.updateObject(DATA_PUFF_STATE, (byte) clamped);
+        updatePufferSize(clamped);
+    }
+
     public int getColour() {
         return dataWatcher.getWatchableObjectByte(DATA_COLOUR) & 15;
     }
 
     public void setColour(int colour) {
         dataWatcher.updateObject(DATA_COLOUR, (byte) (colour & 15));
+    }
+
+    public int getPatternIndex() {
+        return dataWatcher.getWatchableObjectByte(DATA_PATTERN) & 7;
+    }
+
+    public int getPatternColour() {
+        return (dataWatcher.getWatchableObjectByte(DATA_PATTERN) >> 4) & 15;
+    }
+
+    public void setPattern(int packed) {
+        dataWatcher.updateObject(DATA_PATTERN, (byte) packed);
+    }
+
+    private void updatePufferSize(int state) {
+        if (getType() != TYPE_PUFFERFISH || state == lastPuffSize) return;
+        lastPuffSize = state;
+        if (state == PUFF_SMALL) {
+            setSize(0.35F, 0.35F);
+        } else if (state == PUFF_MID) {
+            setSize(0.5F, 0.5F);
+        } else {
+            setSize(0.7F, 0.7F);
+        }
     }
 
     @Override
@@ -73,11 +128,48 @@ public class EntityAquaFish extends EntityWaterMob {
         if (worldObj.getEntitiesWithinAABB(EntityAquaFish.class, boundingBox.expand(16.0D, 16.0D, 16.0D))
             .size() >= 4) return false;
         if (y >= 63) return false;
-        return worldObj.getBlock(x, y, z)
+        boolean canSpawn = worldObj.getBlock(x, y, z)
             .getMaterial() == Material.water
             && worldObj.getBlock(x, y + 1, z)
                 .getMaterial() == Material.water
             && worldObj.checkNoEntityCollision(boundingBox);
+        if (canSpawn && !worldObj.isRemote) {
+            pickSpeciesForBiome(worldObj.getBiomeGenForCoords(x, z), x, z);
+        }
+        return canSpawn;
+    }
+
+    /**
+     * Picks the biome-appropriate fish species (rivers: salmon/cod; warm oceans: tropical/puffer; cold/normal:
+     * cod/salmon).
+     */
+    public void pickSpeciesForBiome(BiomeGenBase biome, int x, int z) {
+        if (AquaBiomes.isRiver(biome)) {
+            setType(rand.nextInt(4) == 0 ? TYPE_COD : TYPE_SALMON);
+        } else if (AquaBiomes.isWarm(biome, worldObj.getSeed(), x, z)) {
+            setType(rand.nextInt(3) == 0 ? TYPE_PUFFERFISH : TYPE_TROPICAL);
+        } else if (AquaBiomes.isCold(biome, worldObj.getSeed(), x, z)) {
+            setType(rand.nextBoolean() ? TYPE_SALMON : TYPE_COD);
+        } else {
+            setType(rand.nextInt(4) == 0 ? TYPE_SALMON : TYPE_COD);
+        }
+    }
+
+    @Override
+    public String getCommandSenderName() {
+        if (hasCustomNameTag()) {
+            return getCustomNameTag();
+        }
+        switch (getType()) {
+            case TYPE_SALMON:
+                return StatCollector.translateToLocal("entity.aquaacrobatics.salmon.name");
+            case TYPE_TROPICAL:
+                return StatCollector.translateToLocal("entity.aquaacrobatics.tropical_fish.name");
+            case TYPE_PUFFERFISH:
+                return StatCollector.translateToLocal("entity.aquaacrobatics.pufferfish.name");
+            default:
+                return StatCollector.translateToLocal("entity.aquaacrobatics.cod.name");
+        }
     }
 
     @Override
@@ -88,6 +180,14 @@ public class EntityAquaFish extends EntityWaterMob {
     @Override
     public void onLivingUpdate() {
         super.onLivingUpdate();
+
+        if (getType() == TYPE_PUFFERFISH) {
+            updatePufferSize(getPuffState());
+            if (!worldObj.isRemote && isEntityAlive()) {
+                tickPufferfish();
+            }
+        }
+
         if (isInWater()) {
             if (ticksExisted % 50 == 0 || swimX == 0.0D && swimY == 0.0D && swimZ == 0.0D) {
                 swimX = rand.nextDouble() * 2.0D - 1.0D;
@@ -104,11 +204,87 @@ public class EntityAquaFish extends EntityWaterMob {
                 swimX = -swimX;
                 swimZ = -swimZ;
             }
-            if (!worldObj.isRemote && !isInWater()) {
-                motionY -= 0.01D;
+            if (motionX * motionX + motionZ * motionZ > 1.0E-5D) {
+                float targetYaw = (float) (Math.atan2(motionZ, motionX) * 180.0D / Math.PI) - 90.0F;
+                rotationYaw = targetYaw;
+                renderYawOffset = targetYaw;
+                rotationYawHead = targetYaw;
             }
         } else if (!worldObj.isRemote) {
             motionY -= 0.04D;
+        }
+    }
+
+    /** Matches Minecraft 26.4 Pufferfish puff/deflate state machine and sting damage. */
+    private void tickPufferfish() {
+        if (panicInflateTicks > 0) {
+            panicInflateTicks--;
+        }
+        boolean threatened = panicInflateTicks > 0 || hasThreatNearby();
+        if (threatened) {
+            inflateCounter++;
+            deflateTimer = 0;
+            if (getPuffState() == PUFF_SMALL) {
+                playSound("mob.slime.big", 0.6F, 1.4F);
+                setPuffState(PUFF_MID);
+            } else if (inflateCounter > 40 && getPuffState() == PUFF_MID) {
+                playSound("mob.slime.big", 0.7F, 1.2F);
+                setPuffState(PUFF_FULL);
+            }
+        } else {
+            inflateCounter = 0;
+            if (getPuffState() != PUFF_SMALL) {
+                deflateTimer++;
+                if (deflateTimer > 60 && getPuffState() == PUFF_FULL) {
+                    playSound("mob.slime.small", 0.6F, 0.8F);
+                    setPuffState(PUFF_MID);
+                } else if (deflateTimer > 100 && getPuffState() == PUFF_MID) {
+                    playSound("mob.slime.small", 0.5F, 0.7F);
+                    setPuffState(PUFF_SMALL);
+                }
+            }
+        }
+
+        int puff = getPuffState();
+        if (puff > PUFF_SMALL) {
+            @SuppressWarnings("unchecked")
+            List<EntityLivingBase> nearby = worldObj
+                .getEntitiesWithinAABB(EntityLivingBase.class, boundingBox.expand(0.3D, 0.3D, 0.3D));
+            for (EntityLivingBase target : nearby) {
+                if (target == this || !target.isEntityAlive() || target instanceof EntityWaterMob) continue;
+                if (target instanceof EntityPlayer && ((EntityPlayer) target).capabilities.isCreativeMode) continue;
+                sting(target, puff);
+            }
+        }
+    }
+
+    private boolean hasThreatNearby() {
+        @SuppressWarnings("unchecked")
+        List<EntityLivingBase> nearby = worldObj
+            .getEntitiesWithinAABB(EntityLivingBase.class, boundingBox.expand(2.5D, 2.5D, 2.5D));
+        for (EntityLivingBase entity : nearby) {
+            if (entity == this || !entity.isEntityAlive() || entity instanceof EntityWaterMob) continue;
+            if (entity instanceof EntityPlayer && ((EntityPlayer) entity).capabilities.isCreativeMode) continue;
+            return true;
+        }
+        return false;
+    }
+
+    private void sting(EntityLivingBase target, int puffState) {
+        if (target.attackEntityFrom(DamageSource.causeMobDamage(this), 1.0F + puffState)) {
+            target.addPotionEffect(new PotionEffect(Potion.poison.id, 60 * puffState, 0));
+            playSound("mob.spider.step", 0.7F, 1.5F);
+        }
+    }
+
+    @Override
+    public void onCollideWithPlayer(EntityPlayer player) {
+        super.onCollideWithPlayer(player);
+        if (!worldObj.isRemote && getType() == TYPE_PUFFERFISH && !player.capabilities.isCreativeMode) {
+            int puff = getPuffState();
+            if (puff > PUFF_SMALL) {
+                sting(player, puff);
+            }
         }
     }
 
@@ -121,7 +297,17 @@ public class EntityAquaFish extends EntityWaterMob {
                 amount *= 2.0F;
             }
         }
-        return super.attackEntityFrom(source, amount);
+        boolean hurt = super.attackEntityFrom(source, amount);
+        if (hurt && !worldObj.isRemote && getType() == TYPE_PUFFERFISH && isEntityAlive()) {
+            panicInflateTicks = 80;
+            deflateTimer = 0;
+            inflateCounter = 45;
+            if (getPuffState() != PUFF_FULL) {
+                playSound("mob.slime.big", 0.7F, 1.2F);
+                setPuffState(PUFF_FULL);
+            }
+        }
+        return hurt;
     }
 
     @Override
@@ -141,13 +327,17 @@ public class EntityAquaFish extends EntityWaterMob {
     public void writeEntityToNBT(NBTTagCompound tag) {
         super.writeEntityToNBT(tag);
         tag.setByte("FishType", (byte) getType());
+        tag.setByte("PuffState", (byte) getPuffState());
         tag.setByte("FishColour", (byte) getColour());
+        tag.setByte("FishPattern", (byte) (getPatternIndex() | (getPatternColour() << 4)));
     }
 
     @Override
     public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
         setType(tag.getByte("FishType"));
+        setPuffState(tag.getByte("PuffState"));
         setColour(tag.getByte("FishColour"));
+        setPattern(tag.getByte("FishPattern"));
     }
 }

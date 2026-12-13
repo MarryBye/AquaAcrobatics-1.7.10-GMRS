@@ -21,6 +21,8 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.marrybye.aquaacrobatics.client.model.IModelBipedSwimming;
+import com.marrybye.aquaacrobatics.common.entity.EntityDrowned;
+import com.marrybye.aquaacrobatics.common.item.ModItems;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
 import com.marrybye.aquaacrobatics.entity.player.IPlayerResizeable;
 import com.marrybye.aquaacrobatics.integration.efr.EFRIntegration;
@@ -119,55 +121,90 @@ public abstract class ModelBipedMixin extends ModelBase implements IModelBipedSw
     public void setRotationAnglesPost(float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw,
         float headPitch, float scaleFactor, Entity entityIn, CallbackInfo callbackInfo) {
 
+        boolean isUsingItem = false;
+        boolean throwingTrident = false;
+        if (entityIn instanceof EntityPlayer player && player.getItemInUseCount() > 0) {
+            isUsingItem = true;
+            ItemStack held = player.getHeldItem();
+            if (held != null && held.getItem() == ModItems.trident) {
+                throwingTrident = true;
+            }
+        } else if (entityIn instanceof EntityDrowned drowned && drowned.isChargingTrident()) {
+            isUsingItem = true;
+            throwingTrident = true;
+        }
+
+        // Exact Minecraft 26.4 HumanoidModel.ArmPose.THROW_TRIDENT: one-handed overhead throw pose
+        // (right arm raises straight up over the shoulder; left arm stays natural at the side).
+        if (throwingTrident) {
+            float walkArmX = MathHelper.cos(limbSwing * 0.6662F + (float) Math.PI) * 2.0F * limbSwingAmount * 0.5F;
+            this.bipedRightArm.rotateAngleX = walkArmX * 0.5F - (float) Math.PI;
+            this.bipedRightArm.rotateAngleY = 0.0F;
+            this.bipedRightArm.rotateAngleZ = MathHelper.cos(ageInTicks * 0.09F) * 0.05F + 0.05F;
+            this.bipedRightArm.rotateAngleX += MathHelper.sin(ageInTicks * 0.067F) * 0.05F;
+            if (entityIn instanceof EntityLivingBase && ((EntityLivingBase) entityIn).isSneaking()) {
+                this.bipedRightArm.rotateAngleX += 0.4F;
+            }
+        }
+
         if (this.swimAnimation > 0.0F) {
 
-            float f1 = limbSwing % 26.0F;
-            float f2 = this.onGround > 0.0F ? 0.0F : this.swimAnimation;
-            float f3 = this.onGround > 0.0F ? 0.0F : this.swimAnimation;
-            if (f1 < 14.0F) {
+            // Exact 26.4 HumanoidModel.setupSwimAnimation: only animate swimming arms when not using an item.
+            if (!isUsingItem) {
+                float f1 = limbSwing % 26.0F;
+                float f2 = this.onGround > 0.0F ? 0.0F : this.swimAnimation;
+                float f3 = this.onGround > 0.0F ? 0.0F : this.swimAnimation;
+                if (f1 < 14.0F) {
 
-                this.bipedLeftArm.rotateAngleX = this.rotLerpRad(f3, this.bipedLeftArm.rotateAngleX, 0.0F);
-                this.bipedRightArm.rotateAngleX = MathHelperNew.lerp(f2, this.bipedRightArm.rotateAngleX, 0.0F);
-                this.bipedLeftArm.rotateAngleY = this.rotLerpRad(f3, this.bipedLeftArm.rotateAngleY, (float) Math.PI);
-                this.bipedRightArm.rotateAngleY = MathHelperNew
-                    .lerp(f2, this.bipedRightArm.rotateAngleY, (float) Math.PI);
-                this.bipedLeftArm.rotateAngleZ = this.rotLerpRad(
-                    f3,
-                    this.bipedLeftArm.rotateAngleZ,
-                    (float) Math.PI + 1.8707964F * this.getArmAngleSq(f1) / this.getArmAngleSq(14.0F));
-                this.bipedRightArm.rotateAngleZ = MathHelperNew.lerp(
-                    f2,
-                    this.bipedRightArm.rotateAngleZ,
-                    (float) Math.PI - 1.8707964F * this.getArmAngleSq(f1) / this.getArmAngleSq(14.0F));
-            } else if (f1 >= 14.0F && f1 < 22.0F) {
+                    this.bipedLeftArm.rotateAngleX = this.rotLerpRad(f3, this.bipedLeftArm.rotateAngleX, 0.0F);
+                    this.bipedRightArm.rotateAngleX = MathHelperNew.lerp(f2, this.bipedRightArm.rotateAngleX, 0.0F);
+                    this.bipedLeftArm.rotateAngleY = this
+                        .rotLerpRad(f3, this.bipedLeftArm.rotateAngleY, (float) Math.PI);
+                    this.bipedRightArm.rotateAngleY = MathHelperNew
+                        .lerp(f2, this.bipedRightArm.rotateAngleY, (float) Math.PI);
+                    this.bipedLeftArm.rotateAngleZ = this.rotLerpRad(
+                        f3,
+                        this.bipedLeftArm.rotateAngleZ,
+                        (float) Math.PI + 1.8707964F * this.getArmAngleSq(f1) / this.getArmAngleSq(14.0F));
+                    this.bipedRightArm.rotateAngleZ = MathHelperNew.lerp(
+                        f2,
+                        this.bipedRightArm.rotateAngleZ,
+                        (float) Math.PI - 1.8707964F * this.getArmAngleSq(f1) / this.getArmAngleSq(14.0F));
+                } else if (f1 >= 14.0F && f1 < 22.0F) {
 
-                float f10 = (f1 - 14.0F) / 8.0F;
-                this.bipedLeftArm.rotateAngleX = this
-                    .rotLerpRad(f3, this.bipedLeftArm.rotateAngleX, ((float) Math.PI / 2F) * f10);
-                this.bipedRightArm.rotateAngleX = MathHelperNew
-                    .lerp(f2, this.bipedRightArm.rotateAngleX, ((float) Math.PI / 2F) * f10);
-                this.bipedLeftArm.rotateAngleY = this.rotLerpRad(f3, this.bipedLeftArm.rotateAngleY, (float) Math.PI);
-                this.bipedRightArm.rotateAngleY = MathHelperNew
-                    .lerp(f2, this.bipedRightArm.rotateAngleY, (float) Math.PI);
-                this.bipedLeftArm.rotateAngleZ = this
-                    .rotLerpRad(f3, this.bipedLeftArm.rotateAngleZ, 5.012389F - 1.8707964F * f10);
-                this.bipedRightArm.rotateAngleZ = MathHelperNew
-                    .lerp(f2, this.bipedRightArm.rotateAngleZ, 1.2707963F + 1.8707964F * f10);
-            } else if (f1 >= 22.0F && f1 < 26.0F) {
+                    float f10 = (f1 - 14.0F) / 8.0F;
+                    this.bipedLeftArm.rotateAngleX = this
+                        .rotLerpRad(f3, this.bipedLeftArm.rotateAngleX, ((float) Math.PI / 2F) * f10);
+                    this.bipedRightArm.rotateAngleX = MathHelperNew
+                        .lerp(f2, this.bipedRightArm.rotateAngleX, ((float) Math.PI / 2F) * f10);
+                    this.bipedLeftArm.rotateAngleY = this
+                        .rotLerpRad(f3, this.bipedLeftArm.rotateAngleY, (float) Math.PI);
+                    this.bipedRightArm.rotateAngleY = MathHelperNew
+                        .lerp(f2, this.bipedRightArm.rotateAngleY, (float) Math.PI);
+                    this.bipedLeftArm.rotateAngleZ = this
+                        .rotLerpRad(f3, this.bipedLeftArm.rotateAngleZ, 5.012389F - 1.8707964F * f10);
+                    this.bipedRightArm.rotateAngleZ = MathHelperNew
+                        .lerp(f2, this.bipedRightArm.rotateAngleZ, 1.2707963F + 1.8707964F * f10);
+                } else if (f1 >= 22.0F && f1 < 26.0F) {
 
-                float f9 = (f1 - 22.0F) / 4.0F;
-                this.bipedLeftArm.rotateAngleX = this.rotLerpRad(
-                    f3,
-                    this.bipedLeftArm.rotateAngleX,
-                    ((float) Math.PI / 2F) - ((float) Math.PI / 2F) * f9);
-                this.bipedRightArm.rotateAngleX = MathHelperNew
-                    .lerp(f2, this.bipedRightArm.rotateAngleX, ((float) Math.PI / 2F) - ((float) Math.PI / 2F) * f9);
-                this.bipedLeftArm.rotateAngleY = this.rotLerpRad(f3, this.bipedLeftArm.rotateAngleY, (float) Math.PI);
-                this.bipedRightArm.rotateAngleY = MathHelperNew
-                    .lerp(f2, this.bipedRightArm.rotateAngleY, (float) Math.PI);
-                this.bipedLeftArm.rotateAngleZ = this.rotLerpRad(f3, this.bipedLeftArm.rotateAngleZ, (float) Math.PI);
-                this.bipedRightArm.rotateAngleZ = MathHelperNew
-                    .lerp(f2, this.bipedRightArm.rotateAngleZ, (float) Math.PI);
+                    float f9 = (f1 - 22.0F) / 4.0F;
+                    this.bipedLeftArm.rotateAngleX = this.rotLerpRad(
+                        f3,
+                        this.bipedLeftArm.rotateAngleX,
+                        ((float) Math.PI / 2F) - ((float) Math.PI / 2F) * f9);
+                    this.bipedRightArm.rotateAngleX = MathHelperNew.lerp(
+                        f2,
+                        this.bipedRightArm.rotateAngleX,
+                        ((float) Math.PI / 2F) - ((float) Math.PI / 2F) * f9);
+                    this.bipedLeftArm.rotateAngleY = this
+                        .rotLerpRad(f3, this.bipedLeftArm.rotateAngleY, (float) Math.PI);
+                    this.bipedRightArm.rotateAngleY = MathHelperNew
+                        .lerp(f2, this.bipedRightArm.rotateAngleY, (float) Math.PI);
+                    this.bipedLeftArm.rotateAngleZ = this
+                        .rotLerpRad(f3, this.bipedLeftArm.rotateAngleZ, (float) Math.PI);
+                    this.bipedRightArm.rotateAngleZ = MathHelperNew
+                        .lerp(f2, this.bipedRightArm.rotateAngleZ, (float) Math.PI);
+                }
             }
 
             this.bipedLeftLeg.rotateAngleX = MathHelperNew.lerp(

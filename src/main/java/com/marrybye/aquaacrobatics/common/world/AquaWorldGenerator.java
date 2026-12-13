@@ -10,6 +10,16 @@ import com.marrybye.aquaacrobatics.config.ConfigHandler;
 
 import cpw.mods.fml.common.IWorldGenerator;
 
+/**
+ * Dispatches Minecraft 26.4 ocean features and structures strictly per-biome without cascading chunk generation:
+ * <ul>
+ * <li>Warm Ocean: {@code warm_ocean_vegetation} (coral tree/claw/mushroom), {@code sea_pickle},
+ * {@code seagrass_warm}</li>
+ * <li>Lukewarm Ocean: {@code kelp_warm}, {@code seagrass_warm}</li>
+ * <li>Ocean / Deep Ocean / Cold Ocean: {@code kelp_cold}, {@code seagrass_normal/deep/cold}</li>
+ * <li>Frozen Ocean: structures only (no coral, kelp or seagrass)</li>
+ * </ul>
+ */
 public class AquaWorldGenerator implements IWorldGenerator {
 
     public static void init() {
@@ -22,29 +32,62 @@ public class AquaWorldGenerator implements IWorldGenerator {
         if (world.provider.dimensionId != 0) return;
         if (ConfigHandler.oceanConfig == null || !ConfigHandler.oceanConfig.generateOceans) return;
 
-        BiomeGenBase biome = world.getBiomeGenForCoords(chunkX * 16 + 8, chunkZ * 16 + 8);
-        if (AquaBiomes.isOcean(biome)) {
-            if (ConfigHandler.oceanConfig.generateMonuments && AquaBiomes.isDeep(biome)) {
+        int centerX = chunkX * 16 + 8;
+        int centerZ = chunkZ * 16 + 8;
+        long seed = world.getSeed();
+        BiomeGenBase biome = world.getBiomeGenForCoords(centerX, centerZ);
+        boolean isOcean = AquaBiomes.isOcean(biome);
+        boolean isBeach = biome == BiomeGenBase.beach || biome == BiomeGenBase.coldBeach
+            || biome == BiomeGenBase.stoneBeach;
+
+        if (isOcean) {
+            // Seal any stray floating air pockets submerged in ocean water before structures generate.
+            OceanBlockPlacer.sealSubmergedAirPockets(world, chunkX, chunkZ);
+
+            // Structures first so vegetation can grow cleanly around them and never be overwritten.
+            if (ConfigHandler.oceanConfig.generateMonuments) {
                 WorldGenMonument.tryGenerate(world, random, chunkX, chunkZ);
-            }
-            if (ConfigHandler.oceanConfig.generateCoral && AquaBiomes.isWarm(biome)) {
-                WorldGenCoral.generate(world, random, chunkX, chunkZ);
-            }
-            if (ConfigHandler.oceanConfig.generateKelp && AquaBiomes.isCold(biome)) {
-                WorldGenKelp.generate(world, random, chunkX, chunkZ);
-            }
-            if (ConfigHandler.oceanConfig.generateSeagrass) {
-                WorldGenSeagrass.generate(world, random, chunkX, chunkZ);
             }
             if (ConfigHandler.oceanConfig.generateOceanRuins) {
                 WorldGenOceanRuins.tryGenerate(world, random, chunkX, chunkZ);
             }
+            if (ConfigHandler.oceanConfig.generateUnderwaterMagma) {
+                WorldGenUnderwaterMagma.generate(world, random, chunkX, chunkZ, AquaBiomes.isDeep(biome));
+            }
+
+            boolean frozen = AquaBiomes.isFrozen(biome, seed, centerX, centerZ);
+            if (!frozen) {
+                boolean warmReef = AquaBiomes.isWarmReef(biome, seed, centerX, centerZ);
+                boolean lukewarm = !warmReef && AquaBiomes.isLukewarm(biome, seed, centerX, centerZ);
+                boolean deep = AquaBiomes.isDeep(biome);
+
+                if (warmReef) {
+                    if (ConfigHandler.oceanConfig.generateCoral) {
+                        WorldGenCoral.generate(world, random, chunkX, chunkZ);
+                    }
+                    if (ConfigHandler.oceanConfig.generateSeagrass) {
+                        WorldGenSeagrass.generate(world, random, chunkX, chunkZ, 64, 0.3F);
+                    }
+                } else {
+                    if (ConfigHandler.oceanConfig.generateKelp) {
+                        WorldGenKelp.generate(world, random, chunkX, chunkZ, lukewarm);
+                    }
+                    if (ConfigHandler.oceanConfig.generateSeagrass) {
+                        int sgCount = lukewarm ? 64 : (deep ? 48 : 40);
+                        float tallChance = deep ? 0.5F : 0.3F;
+                        WorldGenSeagrass.generate(world, random, chunkX, chunkZ, sgCount, tallChance);
+                    }
+                }
+            }
         }
-        if (ConfigHandler.oceanConfig.generateBuriedTreasure
-            && (AquaBiomes.isOcean(biome) || biome == BiomeGenBase.beach
-                || biome == BiomeGenBase.coldBeach
-                || biome == BiomeGenBase.stoneBeach)) {
-            WorldGenBuriedTreasure.tryGenerate(world, random, chunkX, chunkZ);
+
+        if (isOcean || isBeach) {
+            if (ConfigHandler.oceanConfig.generateOceanRuins) {
+                WorldGenShipwreck.tryGenerate(world, random, chunkX, chunkZ);
+            }
+            if (ConfigHandler.oceanConfig.generateBuriedTreasure) {
+                WorldGenBuriedTreasure.tryGenerate(world, random, chunkX, chunkZ);
+            }
         }
     }
 }

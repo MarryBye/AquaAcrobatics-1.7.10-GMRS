@@ -37,7 +37,6 @@ public class ClientProxy extends CommonProxy {
         registerRenderers();
         MinecraftForge.EVENT_BUS.register(new AirMeterHandler());
         MinecraftForge.EVENT_BUS.register(new FogHandler());
-        MinecraftForge.EVENT_BUS.register(new com.marrybye.aquaacrobatics.client.render.FluidlogRenderer());
         MinecraftForge.EVENT_BUS.register(this);
         FMLCommonHandler.instance()
             .bus()

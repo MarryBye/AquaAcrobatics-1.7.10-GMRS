@@ -3,16 +3,13 @@ package com.marrybye.aquaacrobatics.client.model;
 import net.minecraft.client.model.ModelBiped;
 import net.minecraft.client.model.ModelRenderer;
 import net.minecraft.entity.Entity;
+import net.minecraft.util.MathHelper;
+
+import com.marrybye.aquaacrobatics.common.entity.EntityDrowned;
 
 /**
- * Modern 64x64 humanoid layout for the drowned skin.
- *
- * <p>
- * 1.7.10's {@link ModelBiped} still samples the left arm and left leg from the right-side slots (64x32 skin
- * layout). The 1.13 drowned texture stores them at (32,48) and (16,48), so the vanilla model reads transparent or
- * wrong pixels and the mob loses its legs and trousers. Rebuilding the boxes against the 64x64 layout restores the
- * modern look.
- * </p>
+ * Exact port of Minecraft 26.4 {@code DrownedModel} (64x64 layout, zombie arms, underwater swimming stroke, and 1-hand
+ * trident throw pose via {@code ModelBipedMixin}).
  */
 public class ModelDrowned extends ModelBiped {
 
@@ -51,8 +48,10 @@ public class ModelDrowned extends ModelBiped {
     @Override
     public void render(Entity entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw,
         float headPitch, float scale) {
+        if (entity instanceof EntityDrowned drowned) {
+            this.heldItemRight = drowned.getHeldItem() != null ? 1 : 0;
+        }
         setRotationAngles(limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale, entity);
-        // Copy the vanilla swim/arm animation settings; the vanilla biped render path only needs the parts.
         bipedHead.render(scale);
         bipedBody.render(scale);
         bipedRightArm.render(scale);
@@ -60,5 +59,65 @@ public class ModelDrowned extends ModelBiped {
         bipedRightLeg.render(scale);
         bipedLeftLeg.render(scale);
         bipedHeadwear.render(scale);
+    }
+
+    @Override
+    public void setRotationAngles(float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw,
+        float headPitch, float scale, Entity entity) {
+        super.setRotationAngles(limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale, entity);
+        if (!(entity instanceof EntityDrowned drowned)) return;
+
+        boolean chargingTrident = drowned.isChargingTrident();
+        float partialTicks = ageInTicks - (float) drowned.ticksExisted;
+        float swim = drowned.getSwimAmount(partialTicks);
+
+        // Exact 26.4 AnimationUtils.animateZombieArms: idle arms angled at -PI/2.25, aggressive at -PI/1.5.
+        if (!chargingTrident) {
+            float armDrop = -(float) Math.PI / (drowned.isAggressive() ? 1.5F : 2.25F);
+            float swing1 = MathHelper.sin(this.onGround * (float) Math.PI);
+            float swing2 = MathHelper.sin((1.0F - (1.0F - this.onGround) * (1.0F - this.onGround)) * (float) Math.PI);
+            float xRot = armDrop + swing1 * 1.2F - swing2 * 0.4F;
+            float yRot = 0.1F - swing1 * 0.6F;
+            this.bipedRightArm.rotateAngleX = xRot;
+            this.bipedRightArm.rotateAngleY = -yRot;
+            this.bipedRightArm.rotateAngleZ = 0.0F;
+            this.bipedLeftArm.rotateAngleX = xRot;
+            this.bipedLeftArm.rotateAngleY = yRot;
+            this.bipedLeftArm.rotateAngleZ = 0.0F;
+            this.bipedRightArm.rotateAngleZ += MathHelper.cos(ageInTicks * 0.09F) * 0.05F + 0.05F;
+            this.bipedLeftArm.rotateAngleZ -= MathHelper.cos(ageInTicks * 0.09F) * 0.05F + 0.05F;
+            this.bipedRightArm.rotateAngleX += MathHelper.sin(ageInTicks * 0.067F) * 0.05F;
+            this.bipedLeftArm.rotateAngleX -= MathHelper.sin(ageInTicks * 0.067F) * 0.05F;
+        }
+
+        // Exact 26.4 DrownedModel.setupSwimAnimation:
+        if (swim > 0.0F) {
+            float armWave = swim * 0.35F * MathHelper.sin(0.1F * ageInTicks);
+            if (!chargingTrident) {
+                this.bipedRightArm.rotateAngleX = rotLerpRad(
+                    swim,
+                    this.bipedRightArm.rotateAngleX,
+                    (float) (-Math.PI * 4.0D / 5.0D)) + armWave;
+                this.bipedRightArm.rotateAngleZ = rotLerpRad(swim, this.bipedRightArm.rotateAngleZ, -0.15F);
+            }
+            this.bipedLeftArm.rotateAngleX = rotLerpRad(
+                swim,
+                this.bipedLeftArm.rotateAngleX,
+                (float) (-Math.PI * 4.0D / 5.0D)) - armWave;
+            this.bipedLeftArm.rotateAngleZ = rotLerpRad(swim, this.bipedLeftArm.rotateAngleZ, 0.15F);
+
+            float legKick = swim * 0.55F * MathHelper.sin(0.1F * ageInTicks);
+            this.bipedLeftLeg.rotateAngleX -= legKick;
+            this.bipedRightLeg.rotateAngleX += legKick;
+            this.bipedHead.rotateAngleX = 0.0F;
+            this.bipedHeadwear.rotateAngleX = 0.0F;
+        }
+    }
+
+    private static float rotLerpRad(float t, float from, float to) {
+        float diff = (to - from) % ((float) Math.PI * 2.0F);
+        if (diff < -(float) Math.PI) diff += (float) Math.PI * 2.0F;
+        if (diff >= (float) Math.PI) diff -= (float) Math.PI * 2.0F;
+        return from + t * diff;
     }
 }

@@ -153,9 +153,9 @@ public class AquaConfigProvider implements ConfigScreenProvider {
             misc,
             "config.aquaacrobatics.bubbleColumns",
             "config.aquaacrobatics.bubbleColumns.tooltip",
-            () -> ConfigHandler.miscellaneousConfig.bubbleColumns,
-            value -> ConfigHandler.miscellaneousConfig.bubbleColumns = value,
-            false);
+            () -> ConfigHandler.MiscellaneousConfig.bubbleColumns,
+            value -> ConfigHandler.MiscellaneousConfig.bubbleColumns = value,
+            true);
         builder.bool(
             misc,
             "config.aquaacrobatics.floatingItems",
@@ -289,6 +289,20 @@ public class AquaConfigProvider implements ConfigScreenProvider {
             "config.aquaacrobatics.enableConduit.tooltip",
             () -> ConfigHandler.oceanConfig.enableConduit,
             value -> ConfigHandler.oceanConfig.enableConduit = value,
+            true);
+        builder.bool(
+            ocean,
+            "config.aquaacrobatics.enableMagmaBlock",
+            "config.aquaacrobatics.enableMagmaBlock.tooltip",
+            () -> ConfigHandler.oceanConfig.enableMagmaBlock,
+            value -> ConfigHandler.oceanConfig.enableMagmaBlock = value,
+            true);
+        builder.bool(
+            ocean,
+            "config.aquaacrobatics.generateUnderwaterMagma",
+            "config.aquaacrobatics.generateUnderwaterMagma.tooltip",
+            () -> ConfigHandler.oceanConfig.generateUnderwaterMagma,
+            value -> ConfigHandler.oceanConfig.generateUnderwaterMagma = value,
             true);
 
         ConfigCategory fluidlog = builder.category("fluidlog", "config.aquaacrobatics.category.fluidlog", UiIcons.MAP);

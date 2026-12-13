@@ -1,121 +1,111 @@
 package com.marrybye.aquaacrobatics.common.world;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Random;
 
-import net.minecraft.block.Block;
-import net.minecraft.init.Blocks;
 import net.minecraft.world.World;
+import net.minecraft.world.biome.BiomeGenBase;
+import net.minecraft.world.biome.WorldChunkManager;
 
-import com.marrybye.aquaacrobatics.common.block.BlockSponge;
-import com.marrybye.aquaacrobatics.common.block.ModBlocks;
-import com.marrybye.aquaacrobatics.common.entity.EntityGuardian;
-
+/**
+ * Places the full Minecraft 26.4 Ocean Monument ({@link OceanMonumentPieces.MonumentBuilding}, 58x23x58) on a 32-chunk
+ * grid (matching 26.4 {@code ocean_monuments} structure_set spacing=32, separation=5).
+ *
+ * <p>
+ * Biome checks sample {@link WorldChunkManager#getBiomeGenAt(int, int)} directly without loading neighbour chunks,
+ * and every chunk writes strictly inside its own {@code [chunkX*16 .. chunkX*16+15]} slice so there is zero cascading
+ * world generation.
+ */
 public final class WorldGenMonument {
 
-    private static final int REGION_CHUNKS = 24;
-    private static final int RADIUS = 14;
+    private static final int SPACING = 32;
+    private static final int SEPARATION = 5;
+    private static final int SALT = 10387313;
+    private static final int[] HORIZONTAL_DIRS = { OceanMonumentPieces.DIR_NORTH, OceanMonumentPieces.DIR_SOUTH,
+        OceanMonumentPieces.DIR_WEST, OceanMonumentPieces.DIR_EAST };
+
+    private static final Map<Long, OceanMonumentPieces.MonumentBuilding> CACHE = new LinkedHashMap<Long, OceanMonumentPieces.MonumentBuilding>(
+        16,
+        0.75F,
+        true) {
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, OceanMonumentPieces.MonumentBuilding> eldest) {
+            return size() > 16;
+        }
+    };
 
     private WorldGenMonument() {}
 
     public static void tryGenerate(World world, Random random, int chunkX, int chunkZ) {
-        int regionX = Math.floorDiv(chunkX, REGION_CHUNKS);
-        int regionZ = Math.floorDiv(chunkZ, REGION_CHUNKS);
+        int regionX = Math.floorDiv(chunkX, SPACING);
+        int regionZ = Math.floorDiv(chunkZ, SPACING);
+        long seed = world.getSeed();
+        WorldChunkManager wcm = world.getWorldChunkManager();
+        if (wcm == null) return;
+
+        OceanMonumentPieces.BBox chunkBB = new OceanMonumentPieces.BBox(
+            chunkX * 16,
+            0,
+            chunkZ * 16,
+            chunkX * 16 + 15,
+            255,
+            chunkZ * 16 + 15);
+
         for (int rx = regionX - 1; rx <= regionX + 1; rx++) {
             for (int rz = regionZ - 1; rz <= regionZ + 1; rz++) {
-                long hash = rx * 341873128712L ^ rz * 132897987541L ^ 0x5DEECE66DL;
-                int offsetX = (int) Math.floorMod(hash, 16L);
-                int offsetZ = (int) Math.floorMod(hash >>> 8, 16L);
-                int originChunkX = rx * REGION_CHUNKS + 4 + offsetX;
-                int originChunkZ = rz * REGION_CHUNKS + 4 + offsetZ;
-                // The monument is 29 blocks wide. Every chunk touched by that footprint must build its own slice,
-                // otherwise only the origin chunk gets a roof and the rest of the temple is missing.
-                if (Math.abs(chunkX - originChunkX) > 2 || Math.abs(chunkZ - originChunkZ) > 2) continue;
+                long regionSeed = (long) rx * 341873128712L + (long) rz * 132897987541L + seed + SALT;
+                Random regionRand = new Random(regionSeed);
+                int range = SPACING - SEPARATION;
+                int originChunkX = rx * SPACING + (regionRand.nextInt(range) + regionRand.nextInt(range)) / 2;
+                int originChunkZ = rz * SPACING + (regionRand.nextInt(range) + regionRand.nextInt(range)) / 2;
+
+                // Monument is 58x58 blocks centered around origin (originX - 29 .. originX + 28).
+                if (Math.abs(chunkX - originChunkX) > 3 || Math.abs(chunkZ - originChunkZ) > 3) continue;
+
                 int originX = originChunkX * 16 + 8;
                 int originZ = originChunkZ * 16 + 8;
-                if (!AquaBiomes.isDeep(world.getBiomeGenForCoords(originX, originZ))) continue;
-                // A fixed base keeps every chunk of the monument aligned. Deep-ocean floors sit around this
-                // height; sampling each chunk separately made the temple steps uneven at chunk borders.
-                int baseY = 32;
-                build(world, chunkX, chunkZ, originX, baseY, originZ);
-                if (chunkX == originChunkX && chunkZ == originChunkZ) {
-                    spawnGuardians(world, originX, baseY + 2, originZ);
+
+                // 26.4 OceanMonumentStructure biome check: center and 4 corners at +/-29 must be ocean, center deep
+                // (or ocean in custom generators like RWG).
+                BiomeGenBase centerBiome = wcm.getBiomeGenAt(originX, originZ);
+                if (!AquaBiomes.isOcean(centerBiome)) continue;
+                if (AquaBiomes.isAquaOcean(centerBiome) && !AquaBiomes.isDeep(centerBiome)) continue;
+                if (!AquaBiomes.isOcean(wcm.getBiomeGenAt(originX - 29, originZ - 29))
+                    || !AquaBiomes.isOcean(wcm.getBiomeGenAt(originX + 29, originZ - 29))
+                    || !AquaBiomes.isOcean(wcm.getBiomeGenAt(originX - 29, originZ + 29))
+                    || !AquaBiomes.isOcean(wcm.getBiomeGenAt(originX + 29, originZ + 29))) {
+                    continue;
+                }
+
+                OceanMonumentPieces.MonumentBuilding building = getOrCreateBuilding(
+                    seed,
+                    originChunkX,
+                    originChunkZ,
+                    originX - 29,
+                    originZ - 29);
+
+                if (building.bb.intersectsXZ(chunkBB)) {
+                    Random pieceRand = new Random(regionSeed ^ (chunkX * 4987142L) ^ (chunkZ * 5947611L));
+                    building.postProcess(world, pieceRand, chunkBB);
+                    OceanBlockPlacer.relightChunk(world, chunkX, chunkZ);
                 }
                 return;
             }
         }
     }
 
-    private static void build(World world, int chunkX, int chunkZ, int originX, int originY, int originZ) {
-        int minX = chunkX * 16;
-        int minZ = chunkZ * 16;
-        for (int x = minX; x < minX + 16; x++) {
-            for (int z = minZ; z < minZ + 16; z++) {
-                int dx = x - originX;
-                int dz = z - originZ;
-                int adx = Math.abs(dx);
-                int adz = Math.abs(dz);
-                if (adx > RADIUS || adz > RADIUS) continue;
-
-                // Base and roof.
-                place(world, x, originY, z, ModBlocks.prismarine, 1);
-                place(world, x, originY + 6, z, ModBlocks.prismarine, 1);
-
-                // Outer walls.
-                if (adx == RADIUS || adz == RADIUS) {
-                    for (int y = 1; y <= 5; y++) place(world, x, originY + y, z, ModBlocks.prismarine, 0);
-                }
-
-                // Four corner towers, with a lantern on each roof.
-                if (adx >= 9 && adx <= 11 && adz >= 9 && adz <= 11) {
-                    for (int y = 1; y <= 9; y++) place(world, x, originY + y, z, ModBlocks.prismarine, 0);
-                    if (adx == 10 && adz == 10) place(world, x, originY + 10, z, ModBlocks.seaLantern, 0);
-                }
-
-                // Central spire.
-                if (adx <= 2 && adz <= 2) {
-                    for (int y = 1; y <= 8; y++) place(world, x, originY + y, z, ModBlocks.prismarine, 2);
-                    if (adx == 0 && adz == 0) place(world, x, originY + 9, z, ModBlocks.seaLantern, 0);
-                }
-
-                // Central treasure room.
-                if (adx <= 4 && adz <= 4) {
-                    place(world, x, originY, z, ModBlocks.prismarine, 2);
-                    if (adx <= 2 && adz <= 2) place(world, x, originY + 1, z, Blocks.gold_block, 0);
-                }
-
-                // Sponge room in one corner.
-                if (dx >= 5 && dx <= 8 && dz >= 5 && dz <= 8) {
-                    place(world, x, originY + 1, z, ModBlocks.sponge, BlockSponge.WET);
-                    place(world, x, originY + 2, z, ModBlocks.sponge, BlockSponge.WET);
-                }
-
-                // Sea lantern band around the roof.
-                if ((adx == 12 || adz == 12) && (adx + adz) % 4 == 0) {
-                    place(world, x, originY + 5, z, ModBlocks.seaLantern, 0);
-                }
-            }
+    private static synchronized OceanMonumentPieces.MonumentBuilding getOrCreateBuilding(long seed, int originChunkX,
+        int originChunkZ, int west, int north) {
+        long key = (seed * 31L) ^ (((long) originChunkX << 32) | (originChunkZ & 0xFFFFFFFFL));
+        OceanMonumentPieces.MonumentBuilding building = CACHE.get(key);
+        if (building == null) {
+            Random buildRand = new Random(seed ^ (originChunkX * 341873128712L) ^ (originChunkZ * 132897987541L));
+            int direction = HORIZONTAL_DIRS[buildRand.nextInt(4)];
+            building = new OceanMonumentPieces.MonumentBuilding(buildRand, west, north, direction);
+            CACHE.put(key, building);
         }
-    }
-
-    private static void place(World world, int x, int y, int z, Block block, int meta) {
-        if (y <= 0 || y >= 255) return;
-        world.setBlock(x, y, z, block, meta, 2);
-    }
-
-    private static void spawnGuardians(World world, int x, int y, int z) {
-        if (world.isRemote) return;
-        int count = 1 + world.rand.nextInt(3);
-        for (int i = 0; i < count; i++) {
-            EntityGuardian guardian = new EntityGuardian(world);
-            guardian.setPosition(
-                x + world.rand.nextDouble() * 8.0D - 4.0D,
-                y + world.rand.nextDouble() * 3.0D,
-                z + world.rand.nextDouble() * 8.0D - 4.0D);
-            world.spawnEntityInWorld(guardian);
-        }
-        EntityGuardian elder = new EntityGuardian(world);
-        elder.setElder(true);
-        elder.setPosition(x + 0.5D, y + 1.0D, z + 0.5D);
-        world.spawnEntityInWorld(elder);
+        return building;
     }
 }

@@ -2,35 +2,81 @@ package com.marrybye.aquaacrobatics.common.item;
 
 import java.util.List;
 
+import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.SharedMonsterAttributes;
+import net.minecraft.entity.ai.attributes.AttributeModifier;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.EnumAction;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.item.ItemSword;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
+import com.google.common.collect.Multimap;
 import com.marrybye.aquaacrobatics.common.AquaCreativeTab;
 import com.marrybye.aquaacrobatics.common.enchantment.ModEnchantments;
 import com.marrybye.aquaacrobatics.common.entity.EntityThrownTrident;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
 
-public class ItemTrident extends ItemSword {
+/**
+ * Port of Minecraft 26.4 {@code TridentItem}: extends {@link Item} (not {@code ItemSword}) so only trident
+ * enchantments (Loyalty, Impaling, Riptide, Channeling) and Unbreaking can roll at the enchanting table, deals 9 total
+ * melee damage (+8.0 attack modifier), uses {@link EnumAction#none} so 1st- and 3rd-person throwing animations are
+ * driven cleanly by the authentic 26.4 1-hand spear/trident transforms rather than 2-handed bow poses.
+ */
+public class ItemTrident extends Item {
 
     public ItemTrident() {
-        super(ToolMaterial.EMERALD);
+        setMaxStackSize(1);
         setMaxDamage(250);
+        setFull3D();
         setTextureName("aquaacrobatics:trident");
         setUnlocalizedName("aquaacrobatics.trident");
         setCreativeTab(AquaCreativeTab.INSTANCE);
     }
 
     @Override
+    public int getItemEnchantability() {
+        return 1;
+    }
+
+    @Override
+    public boolean isItemTool(ItemStack stack) {
+        return true;
+    }
+
+    @Override
+    public boolean hitEntity(ItemStack stack, EntityLivingBase target, EntityLivingBase attacker) {
+        stack.damageItem(1, attacker);
+        return true;
+    }
+
+    @Override
+    public boolean onBlockDestroyed(ItemStack stack, World world, Block block, int x, int y, int z,
+        EntityLivingBase entity) {
+        if (block.getBlockHardness(world, x, y, z) != 0.0F) {
+            stack.damageItem(2, entity);
+        }
+        return true;
+    }
+
+    @SuppressWarnings({ "rawtypes", "unchecked", "deprecation" })
+    @Override
+    public Multimap getItemAttributeModifiers() {
+        Multimap multimap = super.getItemAttributeModifiers();
+        multimap.put(
+            SharedMonsterAttributes.attackDamage.getAttributeUnlocalizedName(),
+            new AttributeModifier(field_111210_e, "Weapon modifier", 8.0D, 0));
+        return multimap;
+    }
+
+    @Override
     public EnumAction getItemUseAction(ItemStack stack) {
-        return EnumAction.bow;
+        return EnumAction.none;
     }
 
     @Override
@@ -61,6 +107,7 @@ public class ItemTrident extends ItemSword {
             return;
         }
 
+        player.swingItem();
         if (world.isRemote) return;
 
         EntityThrownTrident trident = new EntityThrownTrident(world, player, stack.copy());
@@ -74,7 +121,6 @@ public class ItemTrident extends ItemSword {
             1.0F);
         world.spawnEntityInWorld(trident);
         world.playSoundAtEntity(player, "random.bow", 1.0F, 1.0F / (itemRand.nextFloat() * 0.4F + 1.2F));
-        player.swingItem();
         if (!player.capabilities.isCreativeMode) {
             stack.stackSize--;
             if (stack.stackSize <= 0) player.setCurrentItemOrArmor(0, null);
@@ -82,21 +128,34 @@ public class ItemTrident extends ItemSword {
     }
 
     private static void performRiptide(World world, EntityPlayer player, ItemStack stack, int level) {
-        float strength = 1.5F + (level - 1) * 0.75F;
-        float pitch = player.rotationPitch / 180.0F * (float) Math.PI;
-        float yaw = player.rotationYaw / 180.0F * (float) Math.PI;
-        float dx = -MathHelper.sin(yaw) * MathHelper.cos(pitch);
-        float dy = -MathHelper.sin(pitch);
-        float dz = MathHelper.cos(yaw) * MathHelper.cos(pitch);
-        player.motionX += dx * strength;
-        player.motionY += dy * strength;
-        player.motionZ += dz * strength;
+        // Exact Minecraft 26.4 TridentItem.releaseUsing riptide boost + 20-tick spin attack.
+        float yawRad = player.rotationYaw * (float) (Math.PI / 180.0D);
+        float pitchRad = player.rotationPitch * (float) (Math.PI / 180.0D);
+        float dx = -MathHelper.sin(yawRad) * MathHelper.cos(pitchRad);
+        float dy = -MathHelper.sin(pitchRad);
+        float dz = MathHelper.cos(yawRad) * MathHelper.cos(pitchRad);
+        float len = MathHelper.sqrt_float(dx * dx + dy * dy + dz * dz);
+        float boost = 3.0F * ((1.0F + (float) level) / 4.0F);
+        if (len > 1.0E-4F) {
+            dx *= boost / len;
+            dy *= boost / len;
+            dz *= boost / len;
+        }
+        player.motionX += dx;
+        player.motionY += dy;
+        player.motionZ += dz;
         player.fallDistance = 0.0F;
-        if (player.onGround) player.motionY += 1.2D;
+        if (player.onGround) {
+            player.moveEntity(0.0D, 1.1999999D, 0.0D);
+        }
+        if (player instanceof com.marrybye.aquaacrobatics.entity.player.IPlayerResizeable resizeable) {
+            resizeable.startSpinAttack(20);
+        }
         if (!world.isRemote) {
-            world.playSoundAtEntity(player, "random.bow", 1.0F, 0.7F);
+            world.playSoundAtEntity(player, "liquid.splash", 1.0F, 0.85F + level * 0.1F);
+            world.playSoundAtEntity(player, "random.bow", 0.8F, 0.65F);
 
-            // The modern spin attack damages nearby mobs on the way out. Impaling is added by TridentHandler.
+            // Initial melee burst around launch point; ongoing spin collisions are handled in EntityPlayerMixin.
             AxisAlignedBB area = player.boundingBox.expand(2.0D, 2.0D, 2.0D);
             @SuppressWarnings("unchecked")
             List<Entity> entities = world.getEntitiesWithinAABBExcludingEntity(player, area);

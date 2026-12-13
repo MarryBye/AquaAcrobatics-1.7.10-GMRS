@@ -1,5 +1,6 @@
 package com.marrybye.aquaacrobatics.common.fluid;
 
+import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -9,20 +10,17 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.world.WorldSavedData;
 
 /**
- * Per-world water state of waterloggable blocks.
+ * Per-world water state of waterloggable blocks, indexed by chunk for O(1) chunk watch synchronization.
  *
  * <p>
  * The value is the liquid metadata the cell would have if it were a real liquid block: 0 for a source, 1-7 for a
- * flowing level and 8+ for falling water. Keeping a level instead of a boolean lets the vanilla liquid algorithm see
- * and update water inside fences, slabs and stairs exactly like a normal water block.
- *
- * <p>
- * Chunk meshing reads this map from worker threads while the game thread syncs waterlogged positions, so it has to be
- * concurrent.
+ * flowing level and 8+ for falling water. Chunk meshing reads this map from worker threads while the game thread syncs
+ * waterlogged positions, so all maps are concurrent.
  */
 public class FluidlogData extends WorldSavedData {
 
     private final Map<Long, Byte> levels = new ConcurrentHashMap<>();
+    private final Map<Long, Map<Long, Byte>> byChunk = new ConcurrentHashMap<>();
 
     public FluidlogData(String name) {
         super(name);
@@ -43,6 +41,9 @@ public class FluidlogData extends WorldSavedData {
     public boolean setLevel(long key, int level) {
         byte value = (byte) (level & 0xFF);
         Byte previous = levels.put(key, value);
+        long cKey = chunkKey(x(key) >> 4, z(key) >> 4);
+        byChunk.computeIfAbsent(cKey, k -> new ConcurrentHashMap<>())
+            .put(key, value);
         if (previous == null || previous.byteValue() != value) {
             markDirty();
             return true;
@@ -52,6 +53,12 @@ public class FluidlogData extends WorldSavedData {
 
     public boolean remove(long key) {
         if (levels.remove(key) != null) {
+            long cKey = chunkKey(x(key) >> 4, z(key) >> 4);
+            Map<Long, Byte> chunk = byChunk.get(cKey);
+            if (chunk != null) {
+                chunk.remove(key);
+                if (chunk.isEmpty()) byChunk.remove(cKey);
+            }
             markDirty();
             return true;
         }
@@ -60,6 +67,15 @@ public class FluidlogData extends WorldSavedData {
 
     public Set<Long> positions() {
         return levels.keySet();
+    }
+
+    public Map<Long, Byte> chunkEntries(int chunkX, int chunkZ) {
+        Map<Long, Byte> chunk = byChunk.get(chunkKey(chunkX, chunkZ));
+        return chunk == null ? Collections.emptyMap() : chunk;
+    }
+
+    public static long chunkKey(int chunkX, int chunkZ) {
+        return (((long) chunkX) << 32) | (chunkZ & 0xFFFFFFFFL);
     }
 
     public static long key(int x, int y, int z) {
@@ -83,11 +99,18 @@ public class FluidlogData extends WorldSavedData {
     @Override
     public void readFromNBT(NBTTagCompound tag) {
         levels.clear();
+        byChunk.clear();
         NBTTagList list = tag.getTagList("positions", 10);
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound entry = list.getCompoundTagAt(i);
-            int level = entry.hasKey("level") ? entry.getInteger("level") : 0;
-            levels.put(key(entry.getInteger("x"), entry.getInteger("y"), entry.getInteger("z")), (byte) level);
+            int x = entry.getInteger("x");
+            int y = entry.getInteger("y");
+            int z = entry.getInteger("z");
+            byte level = (byte) (entry.hasKey("level") ? entry.getInteger("level") : 0);
+            long key = key(x, y, z);
+            levels.put(key, level);
+            byChunk.computeIfAbsent(chunkKey(x >> 4, z >> 4), k -> new ConcurrentHashMap<>())
+                .put(key, level);
         }
     }
 

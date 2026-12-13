@@ -86,11 +86,12 @@ public class BlockSeagrass extends Block implements IWaterCellBlock {
     public void onNeighborBlockChange(World world, int x, int y, int z, Block neighbour) {
         int meta = world.getBlockMetadata(x, y, z);
         if (!canBlockStay(world, x, y, z)) {
+            Block replacement = WaterHelper.isTouchingWater(world, x, y, z) ? Blocks.water : Blocks.air;
             if (meta == 2 && world.getBlock(x, y - 1, z) == this) {
-                world.setBlockToAir(x, y, z);
+                world.setBlock(x, y, z, replacement, 0, 2);
             } else {
                 dropBlockAsItem(world, x, y, z, meta, 0);
-                world.setBlockToAir(x, y, z);
+                world.setBlock(x, y, z, replacement, 0, 2);
             }
         }
     }

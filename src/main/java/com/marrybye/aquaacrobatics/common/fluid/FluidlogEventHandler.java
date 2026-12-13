@@ -1,6 +1,7 @@
 package com.marrybye.aquaacrobatics.common.fluid;
 
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraftforge.event.world.ChunkWatchEvent;
 import net.minecraftforge.event.world.WorldEvent;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -12,6 +13,13 @@ public class FluidlogEventHandler {
     @SubscribeEvent
     public void onWorldLoad(WorldEvent.Load event) {
         if (!event.world.isRemote) FluidlogManager.validateWorld(event.world);
+    }
+
+    @SubscribeEvent
+    public void onChunkWatch(ChunkWatchEvent.Watch event) {
+        if (event.player != null && event.chunk != null) {
+            FluidlogManager.syncChunkTo(event.player, event.chunk.chunkXPos, event.chunk.chunkZPos);
+        }
     }
 
     @SubscribeEvent

@@ -31,6 +31,7 @@ public class BlockConduit extends Block {
         setResistance(6.0F);
         setStepSound(soundTypeStone);
         setLightLevel(1.0F);
+        setBlockBounds(5.0F / 16.0F, 5.0F / 16.0F, 5.0F / 16.0F, 11.0F / 16.0F, 11.0F / 16.0F, 11.0F / 16.0F);
         setTickRandomly(true);
     }
 

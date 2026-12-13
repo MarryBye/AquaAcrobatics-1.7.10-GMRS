@@ -21,12 +21,14 @@ import net.minecraft.block.BlockChest;
 import net.minecraft.block.BlockDoor;
 import net.minecraft.block.BlockDragonEgg;
 import net.minecraft.block.BlockEnchantmentTable;
+import net.minecraft.block.BlockEndPortalFrame;
 import net.minecraft.block.BlockEnderChest;
 import net.minecraft.block.BlockFarmland;
 import net.minecraft.block.BlockFence;
 import net.minecraft.block.BlockFenceGate;
 import net.minecraft.block.BlockFire;
 import net.minecraft.block.BlockLadder;
+import net.minecraft.block.BlockLeavesBase;
 import net.minecraft.block.BlockLever;
 import net.minecraft.block.BlockLilyPad;
 import net.minecraft.block.BlockLiquid;
@@ -39,6 +41,7 @@ import net.minecraft.block.BlockRailBase;
 import net.minecraft.block.BlockRedstoneWire;
 import net.minecraft.block.BlockReed;
 import net.minecraft.block.BlockSign;
+import net.minecraft.block.BlockSkull;
 import net.minecraft.block.BlockSlab;
 import net.minecraft.block.BlockSnow;
 import net.minecraft.block.BlockStairs;
@@ -46,6 +49,7 @@ import net.minecraft.block.BlockTorch;
 import net.minecraft.block.BlockTrapDoor;
 import net.minecraft.block.BlockTripWire;
 import net.minecraft.block.BlockTripWireHook;
+import net.minecraft.block.BlockVine;
 import net.minecraft.block.BlockWall;
 import net.minecraft.block.BlockWeb;
 import net.minecraft.block.material.Material;
@@ -67,6 +71,7 @@ public final class FluidlogManager {
     private static final String DATA_NAME = "aqua_fluidlog";
     private static final Map<Integer, FluidlogData> CLIENT_DATA = new ConcurrentHashMap<>();
     private static final Set<String> EXTRA_BLOCKS = ConcurrentHashMap.newKeySet();
+    private static final Map<Block, Boolean> FLUIDLOGGABLE_CACHE = new ConcurrentHashMap<>();
     private static final Queue<ClientUpdate> CLIENT_UPDATES = new ConcurrentLinkedQueue<>();
     /** Pending flow ticks per dimension, keyed by block key. */
     private static final Map<Integer, Map<Long, Long>> SCHEDULED_TICKS = new ConcurrentHashMap<>();
@@ -80,6 +85,7 @@ public final class FluidlogManager {
     public static void resetExtras() {
         extrasParsed = false;
         EXTRA_BLOCKS.clear();
+        FLUIDLOGGABLE_CACHE.clear();
     }
 
     public static boolean enabled() {
@@ -96,9 +102,13 @@ public final class FluidlogManager {
                     }
                 }
             }
-            return CLIENT_DATA.computeIfAbsent(world.provider.dimensionId, id -> new FluidlogData(DATA_NAME));
+            int dimId = world.provider != null ? world.provider.dimensionId : 0;
+            return CLIENT_DATA.computeIfAbsent(dimId, id -> new FluidlogData(DATA_NAME));
         }
         MapStorage storage = world.mapStorage;
+        if (storage == null) {
+            return new FluidlogData(DATA_NAME);
+        }
         FluidlogData data = (FluidlogData) storage.loadData(FluidlogData.class, DATA_NAME);
         if (data == null) {
             data = new FluidlogData(DATA_NAME);
@@ -258,6 +268,70 @@ public final class FluidlogManager {
     }
 
     /**
+     * World-generation helper: marks a waterloggable block as source-waterlogged without triggering neighbor block
+     * updates or fluid tick cascades during chunk population. Clients receive entries on {@code ChunkWatchEvent}.
+     */
+    public static void setWaterloggedWorldgen(World world, int x, int y, int z) {
+        if (!enabled() || world == null || world.isRemote) return;
+        getData(world).setLevel(FluidlogData.key(x, y, z), 0);
+    }
+
+    public static void syncChunkTo(EntityPlayerMP player, int chunkX, int chunkZ) {
+        if (!enabled() || NetworkHandler.INSTANCE == null || player == null || player.worldObj == null) return;
+        Map<Long, Byte> entries = getData(player.worldObj).chunkEntries(chunkX, chunkZ);
+        if (entries.isEmpty()) return;
+        for (Map.Entry<Long, Byte> entry : entries.entrySet()) {
+            long key = entry.getKey();
+            send(player, FluidlogData.x(key), FluidlogData.y(key), FluidlogData.z(key), entry.getValue() & 0xFF);
+        }
+    }
+
+    /**
+     * Pre-marks a cell in {@link FluidlogData} before {@code Chunk.setBlock} triggers chunk mesh compilation, so the
+     * client never renders a 1-tick dry frame when placing a waterloggable block into water.
+     */
+    public static void preMarkWaterlogged(World world, int x, int y, int z, int level) {
+        if (!enabled() || world == null) return;
+        getData(world).setLevel(FluidlogData.key(x, y, z), level);
+    }
+
+    /**
+     * Called on the server when a cell becomes air: if adjacent water cells are non-liquid water blocks
+     * ({@code BlockBubbleColumn}, {@code BlockKelp}, {@code BlockSeagrass}, coral plants) which vanilla
+     * {@code BlockStaticLiquid} cannot wake up, trigger normal water refill into the opened air cell.
+     */
+    public static void onAirOpened(World world, int x, int y, int z) {
+        if (!enabled() || world == null || world.isRemote) return;
+        int horizSources = 0;
+        boolean hasCustomWaterNeighbor = false;
+        int[][] horiz = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        for (int[] d : horiz) {
+            int nx = x + d[0];
+            int nz = z + d[1];
+            if (!world.blockExists(nx, y, nz)) continue;
+            Block nb = world.getBlock(nx, y, nz);
+            if (nb instanceof com.marrybye.aquaacrobatics.common.block.IWaterCellBlock) {
+                horizSources++;
+                hasCustomWaterNeighbor = true;
+            } else if ((nb == Blocks.water || nb == Blocks.flowing_water) && world.getBlockMetadata(nx, y, nz) == 0) {
+                horizSources++;
+            } else if (getWaterLevel(world, nx, y, nz) == 0) {
+                horizSources++;
+                hasCustomWaterNeighbor = true;
+            }
+        }
+        boolean aboveIsCustomWater = y < 254 && world.blockExists(x, y + 1, z)
+            && world.getBlock(x, y + 1, z) instanceof com.marrybye.aquaacrobatics.common.block.IWaterCellBlock;
+        if (!hasCustomWaterNeighbor && !aboveIsCustomWater) return;
+
+        if (horizSources >= 2) {
+            world.setBlock(x, y, z, Blocks.flowing_water, 0, 3);
+        } else if (aboveIsCustomWater) {
+            world.setBlock(x, y, z, Blocks.flowing_water, 8, 3);
+        }
+    }
+
+    /**
      * Stores the liquid metadata for a waterloggable block. A negative level removes the water.
      */
     public static void setWaterLevel(World world, int x, int y, int z, int level) {
@@ -267,7 +341,12 @@ public final class FluidlogManager {
         FluidlogData data = getData(world);
         boolean changed = level < 0 ? data.remove(key) : data.setLevel(key, level);
         if (!changed) {
-            if (level >= 0) scheduleFluidTick(world, key, 5);
+            // Even when preMarkWaterlogged already wrote the level, the server still needs to sync the client and
+            // schedule neighbor liquid ticks.
+            if (!world.isRemote && level >= 0) {
+                sendUpdate(world, x, y, z, level);
+                scheduleFluidTick(world, key, 5);
+            }
             return;
         }
 
@@ -317,11 +396,19 @@ public final class FluidlogManager {
 
     public static boolean isFluidloggable(Block block) {
         if (block == null) return false;
+        Boolean cached = FLUIDLOGGABLE_CACHE.get(block);
+        if (cached != null) return cached;
+        boolean result = computeFluidloggable(block);
+        FLUIDLOGGABLE_CACHE.put(block, result);
+        return result;
+    }
+
+    private static boolean computeFluidloggable(Block block) {
         Material material = block.getMaterial();
         if (material == Material.water || material == Material.lava) return false;
         if (block == Blocks.double_stone_slab || block == Blocks.double_wooden_slab) return false;
 
-        // Vanilla blocks that hold water in Java Edition even though they are not a plain cube.
+        // Vanilla blocks that hold water in Java Edition (plus requested underwater decor/redstone blocks).
         if (block instanceof BlockSlab || block instanceof BlockStairs
             || block instanceof BlockFence
             || block instanceof BlockFenceGate
@@ -335,11 +422,22 @@ public final class FluidlogManager {
             || block instanceof BlockWall
             || block instanceof BlockSign
             || block instanceof BlockAnvil
-            || block instanceof BlockBasePressurePlate) return true;
+            || block instanceof BlockBasePressurePlate
+            || block instanceof BlockLeavesBase
+            || block instanceof BlockSkull
+            || block instanceof BlockVine
+            || block instanceof BlockEndPortalFrame
+            || block instanceof BlockLever
+            || block instanceof BlockButton
+            || block instanceof BlockPistonBase
+            || block instanceof BlockPistonExtension
+            || block instanceof BlockPistonMoving
+            || block instanceof com.marrybye.aquaacrobatics.common.block.BlockConduit) return true;
         if (block == Blocks.iron_bars || block == Blocks.chest
             || block == Blocks.trapped_chest
             || block == Blocks.enchanting_table
-            || block == Blocks.end_portal) return true;
+            || block == Blocks.end_portal
+            || block == Blocks.end_portal_frame) return true;
 
         String name = Block.blockRegistry.getNameForObject(block);
         if (name != null) {
@@ -366,14 +464,9 @@ public final class FluidlogManager {
             || block instanceof BlockDragonEgg
             || block instanceof BlockFarmland
             || block instanceof BlockPortal
-            || block instanceof BlockPistonBase
-            || block instanceof BlockPistonExtension
-            || block instanceof BlockPistonMoving
             || block instanceof BlockTorch
             || block instanceof BlockRedstoneWire
             || block instanceof BlockRailBase
-            || block instanceof BlockButton
-            || block instanceof BlockLever
             || block instanceof BlockTripWire
             || block instanceof BlockTripWireHook
             || block instanceof BlockFire

@@ -66,9 +66,16 @@ public class GenLayerAquaOceans extends GenLayer {
      * the belts oriented instead of forming round blobs.
      */
     private double climate(int x, int z) {
+        return climateAt(this.seed, x << 2, z << 2);
+    }
+
+    /** Evaluates the same ocean climate belt at block coordinates (used for RWG and other custom world generators). */
+    public static double climateAt(long worldSeed, int blockX, int blockZ) {
+        int x = blockX >> 2;
+        int z = blockZ >> 2;
         double noise = 0.70D * valueNoise(x * 0.004D, z * 0.004D, 0L) + 0.30D * valueNoise(x * 0.011D, z * 0.011D, 1L);
-        double belt = Math.sin((z + (seed & 4095L)) * 0.0008D) * 0.25D
-            + Math.cos((x - (seed >> 8 & 4095L)) * 0.0006D) * 0.10D;
+        double belt = Math.sin((z + (worldSeed & 4095L)) * 0.0008D) * 0.25D
+            + Math.cos((x - (worldSeed >> 8 & 4095L)) * 0.0006D) * 0.10D;
         return noise + belt;
     }
 

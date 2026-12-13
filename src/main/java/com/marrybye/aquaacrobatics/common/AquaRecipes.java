@@ -49,7 +49,9 @@ public final class AquaRecipes {
             ModItems.prismarineCrystals);
         GameRegistry.addRecipe(new ItemStack(ModBlocks.driedKelpBlock), "###", "###", "###", '#', ModItems.driedKelp);
         GameRegistry.addShapelessRecipe(new ItemStack(ModItems.driedKelp, 9), ModBlocks.driedKelpBlock);
-        GameRegistry.addRecipe(new ItemStack(ModBlocks.magmaBlock), "##", "##", '#', Items.magma_cream);
+        if (ModBlocks.magmaBlock != null) {
+            GameRegistry.addRecipe(new ItemStack(ModBlocks.magmaBlock), "##", "##", '#', Items.magma_cream);
+        }
         GameRegistry.addRecipe(
             new ItemStack(ModBlocks.conduit),
             "###",

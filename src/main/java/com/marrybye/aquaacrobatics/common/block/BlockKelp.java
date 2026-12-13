@@ -20,7 +20,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 
 public class BlockKelp extends Block implements IWaterCellBlock {
 
-    public static final int MAX_AGE = 16;
+    public static final int MAX_AGE = 15;
 
     @SideOnly(Side.CLIENT)
     private IIcon plantIcon;
@@ -80,14 +80,15 @@ public class BlockKelp extends Block implements IWaterCellBlock {
     public void onNeighborBlockChange(World world, int x, int y, int z, Block neighbour) {
         if (!canBlockStay(world, x, y, z)) {
             dropBlockAsItem(world, x, y, z, world.getBlockMetadata(x, y, z), 0);
-            world.setBlockToAir(x, y, z);
+            world.setBlock(x, y, z, WaterHelper.isTouchingWater(world, x, y, z) ? Blocks.water : Blocks.air, 0, 2);
         }
     }
 
     @Override
     public void updateTick(World world, int x, int y, int z, Random random) {
         int meta = world.getBlockMetadata(x, y, z);
-        if (meta >= MAX_AGE || !WaterHelper.isWater(world, x, y + 1, z) || world.getBlock(x, y + 1, z) == this) return;
+        Block above = world.getBlock(x, y + 1, z);
+        if (meta >= MAX_AGE || (above != Blocks.water && above != Blocks.flowing_water)) return;
         world.setBlock(x, y + 1, z, this, meta + 1, 2);
     }
 
@@ -95,17 +96,15 @@ public class BlockKelp extends Block implements IWaterCellBlock {
     public void onBlockAdded(World world, int x, int y, int z) {
         if (!world.isRemote && !canBlockStay(world, x, y, z)) {
             dropBlockAsItem(world, x, y, z, world.getBlockMetadata(x, y, z), 0);
-            world.setBlockToAir(x, y, z);
+            world.setBlock(x, y, z, WaterHelper.isTouchingWater(world, x, y, z) ? Blocks.water : Blocks.air, 0, 2);
         }
-        // Random ticks grow the plant slowly. Scheduling an update for every block placed by worldgen created
-        // thousands of pending updates per ocean chunk and caused the ocean-generation stutter.
     }
 
     @Override
     public void breakBlock(World world, int x, int y, int z, Block block, int meta) {
         for (int above = y + 1; above < world.getHeight() && world.getBlock(x, above, z) == this; above++) {
-            world.setBlockToAir(x, above, z);
             dropBlockAsItem(world, x, above, z, world.getBlockMetadata(x, above, z), 0);
+            world.setBlock(x, above, z, Blocks.water, 0, 2);
         }
         super.breakBlock(world, x, y, z, block, meta);
     }

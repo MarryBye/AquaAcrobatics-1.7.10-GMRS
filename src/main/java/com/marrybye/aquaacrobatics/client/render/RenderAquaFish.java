@@ -22,8 +22,16 @@ public class RenderAquaFish extends RenderLiving {
         new ResourceLocation("aquaacrobatics:textures/entity/fish/tropical_a.png"),
         new ResourceLocation("aquaacrobatics:textures/entity/fish/pufferfish.png") };
 
-    private static final int[] DYE_COLOURS = { 0xFFFFFF, 0xFFA500, 0xFF00FF, 0x87CEEB, 0xFFFF00, 0x7FFF00, 0xFFC0CB,
-        0x808080, 0xC0C0C0, 0x00FFFF, 0x800080, 0x0000FF, 0x8B4513, 0x008000, 0xFF0000, 0x000000 };
+    private static final ResourceLocation[] TROPICAL_PATTERNS = {
+        new ResourceLocation("aquaacrobatics:textures/entity/fish/tropical_a_pattern_1.png"),
+        new ResourceLocation("aquaacrobatics:textures/entity/fish/tropical_a_pattern_2.png"),
+        new ResourceLocation("aquaacrobatics:textures/entity/fish/tropical_a_pattern_3.png"),
+        new ResourceLocation("aquaacrobatics:textures/entity/fish/tropical_a_pattern_4.png"),
+        new ResourceLocation("aquaacrobatics:textures/entity/fish/tropical_a_pattern_5.png"),
+        new ResourceLocation("aquaacrobatics:textures/entity/fish/tropical_a_pattern_6.png") };
+
+    private static final int[] DYE_COLOURS = { 0xF9FFFE, 0xF9801D, 0xC74EBD, 0x3AB3DA, 0xFED83D, 0x80C71F, 0xF38BAA,
+        0x474F52, 0x9D9D97, 0x169C9C, 0x8932B8, 0x3C44AA, 0x835432, 0x5E7C16, 0xB02E26, 0x1D1D21 };
 
     private final ModelCod cod = new ModelCod();
     private final ModelSalmon salmon = new ModelSalmon();
@@ -51,12 +59,39 @@ public class RenderAquaFish extends RenderLiving {
                 mainModel = cod;
                 break;
         }
-        if (fish.getType() == EntityAquaFish.TYPE_TROPICAL) {
-            int colour = DYE_COLOURS[fish.getColour() & 15];
-            GL11.glColor3f(((colour >> 16) & 255) / 255.0F, ((colour >> 8) & 255) / 255.0F, (colour & 255) / 255.0F);
-        }
         super.doRender(entity, x, y, z, yaw, partialTicks);
-        GL11.glColor3f(1.0F, 1.0F, 1.0F);
+    }
+
+    @Override
+    protected void renderModel(EntityLivingBase entity, float limbSwing, float limbSwingAmount, float ageInTicks,
+        float netHeadYaw, float headPitch, float scale) {
+        // Modern fish models use zero-thickness planes for fins and pufferfish spikes, rendered without backface
+        // culling (RenderType.entityCutoutNoCull).
+        GL11.glDisable(GL11.GL_CULL_FACE);
+        EntityAquaFish fish = (EntityAquaFish) entity;
+        if (fish.getType() == EntityAquaFish.TYPE_TROPICAL) {
+            int baseColour = DYE_COLOURS[fish.getColour() & 15];
+            GL11.glColor4f(
+                ((baseColour >> 16) & 255) / 255.0F,
+                ((baseColour >> 8) & 255) / 255.0F,
+                (baseColour & 255) / 255.0F,
+                1.0F);
+            super.renderModel(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale);
+
+            int patternIdx = fish.getPatternIndex() % TROPICAL_PATTERNS.length;
+            int patternColour = DYE_COLOURS[fish.getPatternColour() & 15];
+            bindTexture(TROPICAL_PATTERNS[patternIdx]);
+            GL11.glColor4f(
+                ((patternColour >> 16) & 255) / 255.0F,
+                ((patternColour >> 8) & 255) / 255.0F,
+                (patternColour & 255) / 255.0F,
+                1.0F);
+            mainModel.render(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale);
+            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        } else {
+            super.renderModel(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale);
+        }
+        GL11.glEnable(GL11.GL_CULL_FACE);
     }
 
     @Override

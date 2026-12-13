@@ -381,6 +381,20 @@ public abstract class EntityPlayerMixin extends EntityLivingBase implements IPla
         this.deathTime = 0;
     }
 
+    @Unique
+    private int aqua$spinAttackTicks;
+
+    @Override
+    public void startSpinAttack(int ticks) {
+        this.aqua$spinAttackTicks = ticks;
+        this.setPose(Pose.SPIN_ATTACK);
+    }
+
+    @Override
+    public boolean isSpinAttacking() {
+        return this.aqua$spinAttackTicks > 0 || this.getPose() == Pose.SPIN_ATTACK;
+    }
+
     @Inject(
         method = "onUpdate",
         at = @At(
@@ -391,6 +405,43 @@ public abstract class EntityPlayerMixin extends EntityLivingBase implements IPla
     protected void onUpdate(CallbackInfo callbackInfo) {
         this.updateSwimAnimation();
         this.updateEyesInWaterPlayer();
+        if (this.aqua$spinAttackTicks > 0) {
+            this.aqua$spinAttackTicks--;
+            if (this.worldObj.isRemote) {
+                for (int i = 0; i < 3; i++) {
+                    double px = this.posX + (this.rand.nextDouble() - 0.5D) * 1.2D;
+                    double py = this.boundingBox.minY + this.rand.nextDouble() * 0.8D;
+                    double pz = this.posZ + (this.rand.nextDouble() - 0.5D) * 1.2D;
+                    this.worldObj.spawnParticle(
+                        this.isInWater() ? "bubble" : "splash",
+                        px,
+                        py,
+                        pz,
+                        -this.motionX * 0.2D,
+                        -this.motionY * 0.2D,
+                        -this.motionZ * 0.2D);
+                }
+            } else {
+                @SuppressWarnings("unchecked")
+                java.util.List<net.minecraft.entity.Entity> hits = this.worldObj
+                    .getEntitiesWithinAABBExcludingEntity(this, this.boundingBox.expand(0.5D, 0.5D, 0.5D));
+                for (net.minecraft.entity.Entity entity : hits) {
+                    if (entity instanceof EntityLivingBase target && target.isEntityAlive()) {
+                        target.attackEntityFrom(
+                            net.minecraft.util.DamageSource.causePlayerDamage(this.getPlayer()),
+                            8.0F);
+                        this.aqua$spinAttackTicks = 0;
+                        this.motionX *= -0.2D;
+                        this.motionY *= -0.2D;
+                        this.motionZ *= -0.2D;
+                        break;
+                    }
+                }
+            }
+            if (this.isCollidedHorizontally || this.aqua$spinAttackTicks <= 0) {
+                this.aqua$spinAttackTicks = 0;
+            }
+        }
     }
 
     @Inject(
@@ -414,6 +465,11 @@ public abstract class EntityPlayerMixin extends EntityLivingBase implements IPla
 
         if (this.isPlayerSleeping()) {
             this.setPose(Pose.SLEEPING);
+            return;
+        }
+
+        if (this.aqua$spinAttackTicks > 0) {
+            this.setPose(Pose.SPIN_ATTACK);
             return;
         }
 
@@ -623,14 +679,14 @@ public abstract class EntityPlayerMixin extends EntityLivingBase implements IPla
                 this.motionY *= 0.8;
                 this.motionZ *= f5;
                 this.applyGravity();
-                // Java Edition lets the player hop out of water by pressing against a ledge. Check the head space
-                // instead of the whole offset box: the old box still contained water at the surface and never
-                // triggered for a player standing on the bottom at the waterline.
+                // Java Edition lets the player hop out of water by pressing against a ledge.
+                // Use boundingBox.minY / maxY (actual feet / head Y on both EntityPlayerSP and EntityPlayerMP;
+                // on EntityPlayerSP, posY is eye level, so posY + 0.4D was above the player's head).
                 if (this.isCollidedHorizontally && this.aqua$isInRealWater()
                     && this.worldObj
                         .getBlock(
                             MathHelper.floor_double(this.posX),
-                            MathHelper.floor_double(this.posY + this.height - 0.05D),
+                            MathHelper.floor_double(this.boundingBox.maxY - 0.05D),
                             MathHelper.floor_double(this.posZ))
                         .getMaterial() != Material.water) {
 
@@ -658,12 +714,14 @@ public abstract class EntityPlayerMixin extends EntityLivingBase implements IPla
 
     @Unique
     private boolean aqua$isInRealWater() {
-        return this.worldObj
-            .getBlock(
-                MathHelper.floor_double(this.posX),
-                MathHelper.floor_double(this.posY + 0.4D),
-                MathHelper.floor_double(this.posZ))
-            .getMaterial() == Material.water;
+        int bx = MathHelper.floor_double(this.posX);
+        int by = MathHelper.floor_double(this.boundingBox.minY + 0.4D);
+        int bz = MathHelper.floor_double(this.posZ);
+        if (this.worldObj.getBlock(bx, by, bz)
+            .getMaterial() == Material.water) {
+            return true;
+        }
+        return com.marrybye.aquaacrobatics.common.fluid.FluidlogManager.isWaterlogged(this.worldObj, bx, by, bz);
     }
 
     public void applyGravity() {

@@ -52,6 +52,9 @@ public class CommonProxy {
         cpw.mods.fml.common.FMLCommonHandler.instance()
             .bus()
             .register(fluidlogEvents);
+        cpw.mods.fml.common.FMLCommonHandler.instance()
+            .bus()
+            .register(new com.marrybye.aquaacrobatics.common.entity.OceanSpawnHandler());
     }
 
     public void onInit(FMLInitializationEvent event) {
@@ -69,6 +72,7 @@ public class CommonProxy {
             HatsIntegration.register();
         }
 
+        com.marrybye.aquaacrobatics.common.world.AquaBiomes.registerModdedOceanSpawns();
         BiomeWaterFogColors.recomputeColors();
     }
 

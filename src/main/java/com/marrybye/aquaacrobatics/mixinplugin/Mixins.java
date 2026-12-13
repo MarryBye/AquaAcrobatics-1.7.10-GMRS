@@ -49,6 +49,7 @@ public enum Mixins {
             "minecraft.client.EntityOtherPlayerMPMixin",
             "minecraft.client.PlayerControllerMPMixin",
             "minecraft.client.RenderBlocksMixin",
+            "minecraft.client.BlockFluidlogRenderMixin",
             "minecraft.client.ActiveRenderInfoMixin",
             "minecraft.client.BlockLiquidClientMixin")),
 

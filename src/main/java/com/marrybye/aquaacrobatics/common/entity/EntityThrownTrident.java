@@ -1,5 +1,6 @@
 package com.marrybye.aquaacrobatics.common.entity;
 
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.effect.EntityLightningBolt;
 import net.minecraft.entity.player.EntityPlayer;
@@ -14,14 +15,29 @@ import net.minecraft.world.World;
 import com.marrybye.aquaacrobatics.common.enchantment.ModEnchantments;
 import com.marrybye.aquaacrobatics.common.item.ModItems;
 
+/**
+ * Direct port of Minecraft 26.4 {@code ThrownTrident}: syncs stuck/returning/loyalty/owner via {@code DataWatcher} so
+ * client and server both run smooth per-tick Loyalty return interpolation; only player-thrown tridents can be picked
+ * up (Drowned-thrown tridents vanish cleanly without dropping).
+ */
 public class EntityThrownTrident extends EntityThrowable {
+
+    private static final int DATA_FLAGS = 20;
+    private static final int DATA_LOYALTY = 21;
+    private static final int DATA_OWNER_ID = 22;
+
+    private static final int FLAG_STUCK = 1;
+    private static final int FLAG_RETURNING = 2;
+    private static final int FLAG_PLAYER_OWNED = 4;
 
     private ItemStack trident = new ItemStack(ModItems.trident);
     private boolean returning;
     private boolean stuck;
     private boolean dealtDamage;
     private boolean creative;
+    private boolean playerOwned;
     private int stuckTicks;
+    private boolean playedReturnSound;
 
     public EntityThrownTrident(World world) {
         super(world);
@@ -32,8 +48,54 @@ public class EntityThrownTrident extends EntityThrowable {
         if (stack != null) trident = stack.copy();
         trident.stackSize = 1;
         if (thrower instanceof EntityPlayer) {
+            playerOwned = true;
             creative = ((EntityPlayer) thrower).capabilities.isCreativeMode;
         }
+        if (thrower != null) {
+            dataWatcher.updateObject(DATA_OWNER_ID, thrower.getEntityId());
+        }
+        dataWatcher.updateObject(DATA_LOYALTY, (byte) ModEnchantments.loyalty(trident));
+        syncFlags();
+    }
+
+    @Override
+    protected void entityInit() {
+        super.entityInit();
+        dataWatcher.addObject(DATA_FLAGS, (byte) 0);
+        dataWatcher.addObject(DATA_LOYALTY, (byte) 0);
+        dataWatcher.addObject(DATA_OWNER_ID, -1);
+    }
+
+    private void syncFlags() {
+        int flags = 0;
+        if (stuck) flags |= FLAG_STUCK;
+        if (returning) flags |= FLAG_RETURNING;
+        if (playerOwned) flags |= FLAG_PLAYER_OWNED;
+        dataWatcher.updateObject(DATA_FLAGS, (byte) flags);
+    }
+
+    private boolean isStuckSynced() {
+        return worldObj.isRemote ? (dataWatcher.getWatchableObjectByte(DATA_FLAGS) & FLAG_STUCK) != 0 : stuck;
+    }
+
+    private boolean isReturningSynced() {
+        return worldObj.isRemote ? (dataWatcher.getWatchableObjectByte(DATA_FLAGS) & FLAG_RETURNING) != 0 : returning;
+    }
+
+    private int getLoyaltySynced() {
+        return worldObj.isRemote ? (dataWatcher.getWatchableObjectByte(DATA_LOYALTY) & 0xFF)
+            : ModEnchantments.loyalty(trident);
+    }
+
+    private EntityLivingBase resolveOwner() {
+        EntityLivingBase thrower = getThrower();
+        if (thrower != null) return thrower;
+        int ownerId = dataWatcher.getWatchableObjectInt(DATA_OWNER_ID);
+        if (ownerId >= 0) {
+            Entity e = worldObj.getEntityByID(ownerId);
+            if (e instanceof EntityLivingBase) return (EntityLivingBase) e;
+        }
+        return null;
     }
 
     @Override
@@ -43,17 +105,23 @@ public class EntityThrownTrident extends EntityThrowable {
 
     @Override
     public void onUpdate() {
-        if (returning) {
+        if (isReturningSynced()) {
             updateReturning();
             return;
         }
-        if (stuck) {
-            stuckTicks++;
-            int loyalty = ModEnchantments.loyalty(trident);
-            if (loyalty > 0 && stuckTicks > 4) {
-                startReturning();
-            } else if (stuckTicks > 120) {
-                dropAndDie();
+        if (isStuckSynced()) {
+            lastTickPosX = posX;
+            lastTickPosY = posY;
+            lastTickPosZ = posZ;
+            motionX = motionY = motionZ = 0.0D;
+            if (!worldObj.isRemote) {
+                stuckTicks++;
+                int loyalty = ModEnchantments.loyalty(trident);
+                if (playerOwned && loyalty > 0 && stuckTicks > 4) {
+                    startReturning();
+                } else if (stuckTicks > 1200 || (!playerOwned && stuckTicks > 120)) {
+                    dropAndDie();
+                }
             }
             return;
         }
@@ -66,53 +134,83 @@ public class EntityThrownTrident extends EntityThrowable {
         stuckTicks = 0;
         noClip = true;
         motionX = motionY = motionZ = 0.0D;
+        syncFlags();
     }
 
     private void updateReturning() {
-        EntityLivingBase owner = getThrower();
+        EntityLivingBase owner = resolveOwner();
         if (owner == null || !owner.isEntityAlive()) {
-            dropAndDie();
+            if (!worldObj.isRemote) {
+                dropAndDie();
+            }
             return;
         }
-        int loyalty = Math.max(1, ModEnchantments.loyalty(trident));
+        int loyalty = Math.max(1, getLoyaltySynced());
+        double ownerEyeY = owner.boundingBox.minY + owner.getEyeHeight();
         double dx = owner.posX - posX;
-        double dy = owner.posY + owner.getEyeHeight() - posY;
+        double dy = ownerEyeY - posY;
         double dz = owner.posZ - posZ;
         double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (distance < owner.width + 1.0D) {
-            if (creative) {
+
+        if (!worldObj.isRemote && distance < owner.width + 1.0D) {
+            if (!playerOwned || creative) {
                 setDead();
                 return;
             }
-            if (owner instanceof EntityPlayer) {
-                EntityPlayer player = (EntityPlayer) owner;
+            if (owner instanceof EntityPlayer player) {
                 if (!player.inventory.addItemStackToInventory(trident.copy())) {
                     player.dropPlayerItemWithRandomChoice(trident.copy(), false);
                 }
-            } else {
-                entityDropItem(trident.copy(), 0.0F);
+                worldObj.playSoundAtEntity(player, "random.pop", 0.2F, 1.5F);
             }
             setDead();
             return;
+        }
+
+        if (worldObj.isRemote && !playedReturnSound) {
+            playedReturnSound = true;
+            worldObj.playSound(posX, posY, posZ, "random.bow", 0.6F, 1.4F, false);
         }
 
         noClip = true;
         lastTickPosX = posX;
         lastTickPosY = posY;
         lastTickPosZ = posZ;
-        posY += dy * 0.015D * loyalty;
-        double acceleration = 0.05D * loyalty;
-        motionX = motionX * 0.95D + dx / distance * acceleration;
-        motionY = motionY * 0.95D + dy / distance * acceleration;
-        motionZ = motionZ * 0.95D + dz / distance * acceleration;
-        rotationYaw = (float) (Math.atan2(motionX, motionZ) * 180.0D / Math.PI);
-        rotationPitch = (float) (Math.atan2(motionY, Math.sqrt(motionX * motionX + motionZ * motionZ)) * 180.0D
-            / Math.PI);
-        setPosition(posX + motionX, posY + motionY, posZ + motionZ);
+        prevRotationYaw = rotationYaw;
+        prevRotationPitch = rotationPitch;
+
+        if (distance > 1.0E-4D) {
+            posY += dy * 0.015D * loyalty;
+            double acceleration = 0.05D * loyalty;
+            motionX = motionX * 0.95D + (dx / distance) * acceleration;
+            motionY = motionY * 0.95D + (dy / distance) * acceleration;
+            motionZ = motionZ * 0.95D + (dz / distance) * acceleration;
+            rotationYaw = (float) (Math.atan2(motionX, motionZ) * 180.0D / Math.PI);
+            rotationPitch = (float) (Math.atan2(motionY, Math.sqrt(motionX * motionX + motionZ * motionZ)) * 180.0D
+                / Math.PI);
+            setPosition(posX + motionX, posY + motionY, posZ + motionZ);
+        }
+    }
+
+    @Override
+    public void onCollideWithPlayer(EntityPlayer player) {
+        if (worldObj.isRemote || !stuck || !playerOwned) return;
+        EntityLivingBase owner = resolveOwner();
+        // Match 26.4 ThrownTrident: only the throwing player can pick up their own trident.
+        if (owner != null && owner != player) return;
+        if (creative) {
+            setDead();
+            return;
+        }
+        if (player.inventory.addItemStackToInventory(trident.copy())) {
+            worldObj.playSoundAtEntity(player, "random.pop", 0.2F, 1.5F);
+            setDead();
+        }
     }
 
     @Override
     protected void onImpact(MovingObjectPosition result) {
+        if (worldObj.isRemote) return;
         if (result.entityHit != null) {
             if (dealtDamage) return;
             dealtDamage = true;
@@ -121,10 +219,8 @@ public class EntityThrownTrident extends EntityThrowable {
                 damage += 2.5F * ModEnchantments.impaling(trident);
             }
             result.entityHit.attackEntityFrom(DamageSource.causeThrownDamage(this, getThrower()), damage);
-            if (!worldObj.isRemote) {
-                strikeLightning(result.entityHit.posX, result.entityHit.posY, result.entityHit.posZ);
-            }
-            if (ModEnchantments.loyalty(trident) > 0) {
+            strikeLightning(result.entityHit.posX, result.entityHit.posY, result.entityHit.posZ);
+            if (playerOwned && ModEnchantments.loyalty(trident) > 0) {
                 startReturning();
             } else {
                 dropAndDie();
@@ -139,6 +235,8 @@ public class EntityThrownTrident extends EntityThrowable {
         posX = result.hitVec.xCoord;
         posY = result.hitVec.yCoord;
         posZ = result.hitVec.zCoord;
+        setPosition(posX, posY, posZ);
+        syncFlags();
     }
 
     private void strikeLightning(double x, double y, double z) {
@@ -152,7 +250,10 @@ public class EntityThrownTrident extends EntityThrowable {
     }
 
     private void dropAndDie() {
-        if (!worldObj.isRemote && !creative) entityDropItem(trident.copy(), 0.0F);
+        // Only player-thrown tridents can drop as an item; Drowned-thrown tridents must never be pickable.
+        if (!worldObj.isRemote && playerOwned && !creative) {
+            entityDropItem(trident.copy(), 0.0F);
+        }
         setDead();
     }
 
@@ -168,6 +269,7 @@ public class EntityThrownTrident extends EntityThrowable {
         tag.setBoolean("Stuck", stuck);
         tag.setBoolean("DealtDamage", dealtDamage);
         tag.setBoolean("Creative", creative);
+        tag.setBoolean("PlayerOwned", playerOwned);
         tag.setInteger("StuckTicks", stuckTicks);
     }
 
@@ -183,7 +285,10 @@ public class EntityThrownTrident extends EntityThrowable {
         stuck = tag.getBoolean("Stuck");
         dealtDamage = tag.getBoolean("DealtDamage");
         creative = tag.getBoolean("Creative");
+        playerOwned = tag.getBoolean("PlayerOwned");
         stuckTicks = tag.getInteger("StuckTicks");
         noClip = returning;
+        dataWatcher.updateObject(DATA_LOYALTY, (byte) ModEnchantments.loyalty(trident));
+        syncFlags();
     }
 }

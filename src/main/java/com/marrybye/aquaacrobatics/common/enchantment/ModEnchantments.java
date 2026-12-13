@@ -38,6 +38,12 @@ public final class ModEnchantments {
         Enchantment.addToBookList(impaling);
         Enchantment.addToBookList(riptide);
         Enchantment.addToBookList(channeling);
+        AquaAcrobatics.LOGGER.info(
+            "Registered trident enchantments: loyalty={}, impaling={}, riptide={}, channeling={}",
+            ids[0],
+            ids[1],
+            ids[2],
+            ids[3]);
         initialised = true;
     }
 
@@ -45,6 +51,9 @@ public final class ModEnchantments {
         int[] ids = new int[count];
         int found = 0;
         for (int id = 128; id < Enchantment.enchantmentsList.length && found < count; id++) {
+            if (Enchantment.enchantmentsList[id] == null) ids[found++] = id;
+        }
+        for (int id = 63; id < 128 && found < count; id++) {
             if (Enchantment.enchantmentsList[id] == null) ids[found++] = id;
         }
         return found == count ? ids : null;

@@ -66,9 +66,12 @@ public final class ModBlocks {
             .setCreativeTab(AquaCreativeTab.INSTANCE);
         GameRegistry.registerBlock(driedKelpBlock, "dried_kelp_block");
 
-        magmaBlock = new BlockMagma().setBlockName("magma_block")
-            .setCreativeTab(AquaCreativeTab.INSTANCE);
-        GameRegistry.registerBlock(magmaBlock, "magma_block");
+        if (com.marrybye.aquaacrobatics.config.ConfigHandler.oceanConfig == null
+            || com.marrybye.aquaacrobatics.config.ConfigHandler.oceanConfig.enableMagmaBlock) {
+            magmaBlock = new BlockMagma().setBlockName("magma_block")
+                .setCreativeTab(AquaCreativeTab.INSTANCE);
+            GameRegistry.registerBlock(magmaBlock, "magma_block");
+        }
 
         bubbleColumn = new BlockBubbleColumn().setBlockName("bubble_column");
         GameRegistry.registerBlock(bubbleColumn, "bubble_column");

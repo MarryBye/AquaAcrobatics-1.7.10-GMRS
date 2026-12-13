@@ -1,85 +1,251 @@
 package com.marrybye.aquaacrobatics.common.entity;
 
+import java.util.List;
+
 import net.minecraft.block.material.Material;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.EntityAINearestAttackableTarget;
-import net.minecraft.entity.ai.EntityAISwimming;
+import net.minecraft.entity.ai.EntityAIBase;
+import net.minecraft.entity.ai.EntityAIHurtByTarget;
+import net.minecraft.entity.ai.EntityAILookIdle;
+import net.minecraft.entity.ai.EntityAIWatchClosest;
+import net.minecraft.entity.passive.EntitySquid;
 import net.minecraft.entity.passive.EntityWaterMob;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.potion.Potion;
+import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
+import net.minecraft.util.StatCollector;
+import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.BiomeGenBase;
 
+import com.marrybye.aquaacrobatics.common.block.ModBlocks;
 import com.marrybye.aquaacrobatics.common.item.ModItems;
 import com.marrybye.aquaacrobatics.common.world.AquaBiomes;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
 
+/**
+ * Direct port of Minecraft 26.4 {@code Guardian} and {@code ElderGuardian}: full 3D underwater swimming (never floating
+ * to the surface), laser charge & beam attack (80 ticks / 60 ticks for Elder), thorns retaliation when spikes are
+ * extended, Elder Guardian Mining Fatigue III aura, client-side tail/spike/eye animation, and flopping on land.
+ */
 public class EntityGuardian extends EntityWaterMob {
 
     private static final int DATA_ELDER = 21;
+    private static final int DATA_MOVING = 22;
+    private static final int DATA_ATTACK_TARGET = 23;
 
-    private int beamCooldown;
+    public static final int ATTACK_TIME = 80;
+    public static final int ELDER_ATTACK_TIME = 60;
+    private static final int ELDER_EFFECT_INTERVAL = 1200;
+    private static final double ELDER_EFFECT_RADIUS = 50.0D;
+    private static final int ELDER_EFFECT_DURATION = 6000;
+    private static final int ELDER_EFFECT_AMPLIFIER = 2;
+
     private boolean elder;
+    private boolean hasSwimTarget;
+    private double swimTargetX;
+    private double swimTargetY;
+    private double swimTargetZ;
+    private double swimSpeed;
+
+    // Client-side animation state (exact 26.4 Guardian fields)
+    private float clientSideTailAnimation;
+    private float clientSideTailAnimationO;
+    private float clientSideTailAnimationSpeed;
+    private float clientSideSpikesAnimation;
+    private float clientSideSpikesAnimationO;
+    private int clientSideAttackTime;
+    private int lastSyncedTargetId;
+    private EntityLivingBase clientSideCachedAttackTarget;
+
+    private final EntityAIGuardianWander wanderGoal;
 
     public EntityGuardian(World world) {
         super(world);
+        this.experienceValue = 10;
         setSize(0.85F, 0.85F);
-        tasks.addTask(0, new EntityAISwimming(this));
-        tasks.addTask(5, new net.minecraft.entity.ai.EntityAIWander(this, 1.0D));
-        // 1.7.10 target goals must live in targetTasks. The old code put the target goal in the ordinary task list,
-        // so the guardian never selected a player and its beam code never fired.
-        targetTasks.addTask(1, new EntityAINearestAttackableTarget(this, EntityPlayer.class, 0, false));
+        this.clientSideTailAnimation = this.rand.nextFloat();
+        this.clientSideTailAnimationO = this.clientSideTailAnimation;
+
+        this.wanderGoal = new EntityAIGuardianWander(this);
+        this.tasks.addTask(4, new EntityAIGuardianAttack(this));
+        this.tasks.addTask(7, this.wanderGoal);
+        this.tasks.addTask(8, new EntityAIWatchClosest(this, EntityPlayer.class, 8.0F));
+        this.tasks.addTask(9, new EntityAILookIdle(this));
+
+        this.targetTasks.addTask(1, new EntityAIHurtByTarget(this, false));
+        this.targetTasks.addTask(2, new EntityAIGuardianNearestTarget(this));
+    }
+
+    @Override
+    public String getCommandSenderName() {
+        if (hasCustomNameTag()) {
+            return getCustomNameTag();
+        }
+        return StatCollector.translateToLocal(
+            isElder() ? "entity.aquaacrobatics.elder_guardian.name" : "entity.aquaacrobatics.guardian.name");
+    }
+
+    @Override
+    protected String getLivingSound() {
+        return isInWater() ? "mob.wither.idle" : "mob.silverfish.say";
+    }
+
+    @Override
+    protected String getHurtSound() {
+        return "mob.irongolem.hit";
+    }
+
+    @Override
+    protected String getDeathSound() {
+        return "mob.blaze.death";
+    }
+
+    @Override
+    protected float getSoundPitch() {
+        return isElder() ? 0.55F + (this.rand.nextFloat() - this.rand.nextFloat()) * 0.1F
+            : 0.9F + (this.rand.nextFloat() - this.rand.nextFloat()) * 0.15F;
+    }
+
+    @Override
+    protected float getSoundVolume() {
+        return isElder() ? 1.0F : 0.7F;
+    }
+
+    @Override
+    protected boolean isAIEnabled() {
+        return true;
     }
 
     @Override
     protected void entityInit() {
         super.entityInit();
-        dataWatcher.addObject(DATA_ELDER, (byte) 0);
+        this.dataWatcher.addObject(DATA_ELDER, (byte) 0);
+        this.dataWatcher.addObject(DATA_MOVING, (byte) 0);
+        this.dataWatcher.addObject(DATA_ATTACK_TARGET, 0);
     }
 
     @Override
     protected void applyEntityAttributes() {
         super.applyEntityAttributes();
-        // EntityWaterMob extends EntityCreature, not EntityMob, so attack damage is not registered by default.
         getAttributeMap().registerAttribute(SharedMonsterAttributes.attackDamage);
-        getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(elder ? 80.0D : 30.0D);
-        getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(0.35D);
-        getEntityAttribute(SharedMonsterAttributes.attackDamage).setBaseValue(elder ? 8.0D : 6.0D);
-        getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(40.0D);
+        getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(30.0D);
+        getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(0.5D);
+        getEntityAttribute(SharedMonsterAttributes.attackDamage).setBaseValue(6.0D);
+        getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(16.0D);
+    }
+
+    @Override
+    public float getEyeHeight() {
+        return this.height * 0.5F;
+    }
+
+    public int getAttackDuration() {
+        return isElder() ? ELDER_ATTACK_TIME : ATTACK_TIME;
     }
 
     public boolean isElder() {
-        return dataWatcher.getWatchableObjectByte(DATA_ELDER) != 0;
+        return this.dataWatcher.getWatchableObjectByte(DATA_ELDER) != 0;
     }
 
     public void setElder(boolean elder) {
         this.elder = elder;
-        dataWatcher.updateObject(DATA_ELDER, (byte) (elder ? 1 : 0));
-        setSize(elder ? 1.7F : 0.85F, elder ? 1.7F : 0.85F);
-        getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(elder ? 80.0D : 30.0D);
-        getEntityAttribute(SharedMonsterAttributes.attackDamage).setBaseValue(elder ? 8.0D : 6.0D);
+        this.dataWatcher.updateObject(DATA_ELDER, (byte) (elder ? 1 : 0));
+        if (elder) {
+            setSize(1.9975F, 1.9975F);
+            this.experienceValue = 10;
+            getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(80.0D);
+            getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(0.3D);
+            getEntityAttribute(SharedMonsterAttributes.attackDamage).setBaseValue(8.0D);
+            getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(20.0D);
+            this.func_110163_bv(); // setPersistenceRequired so monument Elder Guardians never despawn
+        } else {
+            setSize(0.85F, 0.85F);
+            getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(30.0D);
+            getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(0.5D);
+            getEntityAttribute(SharedMonsterAttributes.attackDamage).setBaseValue(6.0D);
+            getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(16.0D);
+        }
         setHealth(getMaxHealth());
     }
 
-    @Override
-    public boolean getCanSpawnHere() {
-        int x = MathHelper.floor_double(posX);
-        int y = MathHelper.floor_double(posY);
-        int z = MathHelper.floor_double(posZ);
-        if (ConfigHandler.oceanConfig != null && !ConfigHandler.oceanConfig.spawnGuardians) return false;
-        if (worldObj.getEntitiesWithinAABB(EntityGuardian.class, boundingBox.expand(32.0D, 32.0D, 32.0D))
-            .size() >= 1) return false;
-        if (y >= 53) return false;
-        BiomeGenBase biome = worldObj.getBiomeGenForCoords(x, z);
-        if (!AquaBiomes.isDeep(biome)) return false;
-        return worldObj.getBlock(x, y, z)
-            .getMaterial() == Material.water
-            && worldObj.getBlock(x, y + 1, z)
-                .getMaterial() == Material.water
-            && worldObj.checkNoEntityCollision(boundingBox);
+    public boolean isMoving() {
+        return this.dataWatcher.getWatchableObjectByte(DATA_MOVING) != 0;
+    }
+
+    public void setMoving(boolean moving) {
+        this.dataWatcher.updateObject(DATA_MOVING, (byte) (moving ? 1 : 0));
+    }
+
+    public void setActiveAttackTarget(int entityId) {
+        this.dataWatcher.updateObject(DATA_ATTACK_TARGET, entityId);
+    }
+
+    public int getActiveAttackTargetId() {
+        return this.dataWatcher.getWatchableObjectInt(DATA_ATTACK_TARGET);
+    }
+
+    public boolean hasActiveAttackTarget() {
+        return getActiveAttackTargetId() != 0;
+    }
+
+    public EntityLivingBase getActiveAttackTarget() {
+        int id = getActiveAttackTargetId();
+        if (id == 0) {
+            this.clientSideCachedAttackTarget = null;
+            return null;
+        }
+        if (this.worldObj.isRemote) {
+            if (this.clientSideCachedAttackTarget != null && this.clientSideCachedAttackTarget.getEntityId() == id
+                && this.clientSideCachedAttackTarget.isEntityAlive()) {
+                return this.clientSideCachedAttackTarget;
+            }
+            Entity entity = this.worldObj.getEntityByID(id);
+            if (entity instanceof EntityLivingBase) {
+                this.clientSideCachedAttackTarget = (EntityLivingBase) entity;
+                return this.clientSideCachedAttackTarget;
+            }
+            this.clientSideCachedAttackTarget = null;
+            return null;
+        }
+        return getAttackTarget();
+    }
+
+    public float getTailAnimation(float partialTicks) {
+        return this.clientSideTailAnimationO
+            + (this.clientSideTailAnimation - this.clientSideTailAnimationO) * partialTicks;
+    }
+
+    public float getSpikesAnimation(float partialTicks) {
+        return this.clientSideSpikesAnimationO
+            + (this.clientSideSpikesAnimation - this.clientSideSpikesAnimationO) * partialTicks;
+    }
+
+    public float getAttackAnimationScale(float partialTicks) {
+        return ((float) this.clientSideAttackTime + partialTicks) / (float) getAttackDuration();
+    }
+
+    public float getClientSideAttackTime() {
+        return (float) this.clientSideAttackTime;
+    }
+
+    void setSwimTarget(double x, double y, double z, double speed) {
+        this.swimTargetX = x;
+        this.swimTargetY = y;
+        this.swimTargetZ = z;
+        this.swimSpeed = speed;
+        this.hasSwimTarget = true;
+    }
+
+    void clearSwimTarget() {
+        this.hasSwimTarget = false;
+        setMoving(false);
     }
 
     @Override
@@ -88,94 +254,568 @@ public class EntityGuardian extends EntityWaterMob {
     }
 
     @Override
-    public void onLivingUpdate() {
-        super.onLivingUpdate();
-        if (worldObj.isRemote) return;
-        if (isInWater()) {
-            motionY += 0.005D;
-            if (motionY > 0.06D) motionY = 0.06D;
+    protected boolean canDespawn() {
+        return !isElder();
+    }
+
+    @Override
+    public boolean getCanSpawnHere() {
+        if (ConfigHandler.oceanConfig != null && !ConfigHandler.oceanConfig.spawnGuardians) return false;
+        if (this.worldObj.difficultySetting == EnumDifficulty.PEACEFUL) return false;
+        int x = MathHelper.floor_double(this.posX);
+        int y = MathHelper.floor_double(this.posY);
+        int z = MathHelper.floor_double(this.posZ);
+        if (y >= 54) return false;
+        if (this.worldObj.getEntitiesWithinAABB(EntityGuardian.class, this.boundingBox.expand(24.0D, 24.0D, 24.0D))
+            .size() >= 2) {
+            return false;
         }
-        EntityLivingBase target = getAttackTarget();
-        if (target != null && target.isEntityAlive()) {
-            double distance = getDistanceSqToEntity(target);
-            if (distance < 1024.0D) {
-                getLookHelper().setLookPositionWithEntity(target, 30.0F, 30.0F);
-                if (beamCooldown-- <= 0) {
-                    beamCooldown = isElder() ? 50 : 70;
-                    target.attackEntityFrom(DamageSource.causeMobDamage(this), isElder() ? 4.0F : 2.0F);
-                    double beamDistance = Math.sqrt(distance);
-                    double beamX = (target.posX - posX) / beamDistance;
-                    double beamY = (target.posY + target.getEyeHeight() * 0.5D - (posY + getEyeHeight()))
-                        / beamDistance;
-                    double beamZ = (target.posZ - posZ) / beamDistance;
-                    for (int i = 1; i < beamDistance; i++) {
-                        worldObj.spawnParticle(
+        BiomeGenBase biome = this.worldObj.getBiomeGenForCoords(x, z);
+        if (!AquaBiomes.isDeep(biome)) return false;
+        return this.worldObj.getBlock(x, y, z)
+            .getMaterial() == Material.water
+            && this.worldObj.getBlock(x, y + 1, z)
+                .getMaterial() == Material.water
+            && this.worldObj.checkNoEntityCollision(this.boundingBox);
+    }
+
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        if (!this.worldObj.isRemote && this.worldObj.difficultySetting == EnumDifficulty.PEACEFUL) {
+            setDead();
+        }
+    }
+
+    @Override
+    public void onLivingUpdate() {
+        // Keep size synced on clients when Elder flag arrives via DataWatcher.
+        boolean elderFlag = isElder();
+        if (elderFlag && this.width < 1.5F) {
+            setSize(1.9975F, 1.9975F);
+        }
+
+        if (this.isEntityAlive()) {
+            if (this.worldObj.isRemote) {
+                updateClientAnimations();
+            } else {
+                updateServerMovement();
+                if (elderFlag && (this.ticksExisted + getEntityId()) % ELDER_EFFECT_INTERVAL == 0) {
+                    applyElderMiningFatigue();
+                }
+            }
+
+            // Exact 26.4 flopping when out of water on land.
+            if (!isInWater() && this.onGround && this.isCollidedVertically) {
+                this.motionY += 0.4D;
+                this.motionX += (this.rand.nextFloat() * 2.0F - 1.0F) * 0.4F;
+                this.motionZ += (this.rand.nextFloat() * 2.0F - 1.0F) * 0.4F;
+                this.rotationYaw = this.rand.nextFloat() * 360.0F;
+                this.onGround = false;
+                this.isAirBorne = true;
+                if (!this.worldObj.isRemote) {
+                    playSound("liquid.splash", 0.45F, 1.0F);
+                }
+            }
+
+            if (hasActiveAttackTarget()) {
+                this.rotationYaw = this.rotationYawHead;
+            }
+        }
+
+        super.onLivingUpdate();
+    }
+
+    private void updateClientAnimations() {
+        this.clientSideTailAnimationO = this.clientSideTailAnimation;
+        if (!isInWater()) {
+            this.clientSideTailAnimationSpeed = 2.0F;
+        } else if (isMoving()) {
+            if (this.clientSideTailAnimationSpeed < 0.5F) {
+                this.clientSideTailAnimationSpeed = 4.0F;
+            } else {
+                this.clientSideTailAnimationSpeed += (0.5F - this.clientSideTailAnimationSpeed) * 0.1F;
+            }
+        } else {
+            this.clientSideTailAnimationSpeed += (0.125F - this.clientSideTailAnimationSpeed) * 0.2F;
+        }
+        this.clientSideTailAnimation += this.clientSideTailAnimationSpeed;
+
+        this.clientSideSpikesAnimationO = this.clientSideSpikesAnimation;
+        if (!isInWater()) {
+            this.clientSideSpikesAnimation = this.rand.nextFloat();
+        } else if (isMoving()) {
+            this.clientSideSpikesAnimation += (0.0F - this.clientSideSpikesAnimation) * 0.25F;
+        } else {
+            this.clientSideSpikesAnimation += (1.0F - this.clientSideSpikesAnimation) * 0.06F;
+        }
+
+        if (isMoving() && isInWater()) {
+            double lookX = -MathHelper.sin(this.rotationYaw * (float) Math.PI / 180.0F);
+            double lookZ = MathHelper.cos(this.rotationYaw * (float) Math.PI / 180.0F);
+            for (int i = 0; i < 2; i++) {
+                this.worldObj.spawnParticle(
+                    "bubble",
+                    this.posX + (this.rand.nextDouble() - 0.5D) * this.width - lookX * 1.5D,
+                    this.posY + this.rand.nextDouble() * this.height,
+                    this.posZ + (this.rand.nextDouble() - 0.5D) * this.width - lookZ * 1.5D,
+                    0.0D,
+                    0.0D,
+                    0.0D);
+            }
+        }
+
+        int currentTargetId = getActiveAttackTargetId();
+        if (currentTargetId != this.lastSyncedTargetId) {
+            this.lastSyncedTargetId = currentTargetId;
+            this.clientSideAttackTime = 0;
+            this.clientSideCachedAttackTarget = null;
+        }
+
+        if (currentTargetId != 0) {
+            if (this.clientSideAttackTime < getAttackDuration()) {
+                this.clientSideAttackTime++;
+            }
+            EntityLivingBase target = getActiveAttackTarget();
+            if (target != null) {
+                getLookHelper().setLookPositionWithEntity(target, 90.0F, 90.0F);
+                getLookHelper().onUpdateLook();
+
+                double scale = getAttackAnimationScale(0.0F);
+                double dx = target.posX - this.posX;
+                double dy = target.posY + target.height * 0.5D - (this.posY + getEyeHeight());
+                double dz = target.posZ - this.posZ;
+                double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                if (dist > 0.01D) {
+                    dx /= dist;
+                    dy /= dist;
+                    dz /= dist;
+                    double step = this.rand.nextDouble();
+                    while (step < dist) {
+                        step += 1.8D - scale + this.rand.nextDouble() * (1.7D - scale);
+                        this.worldObj.spawnParticle(
                             "bubble",
-                            posX + beamX * i,
-                            posY + getEyeHeight() + beamY * i,
-                            posZ + beamZ * i,
-                            0.0D,
-                            0.0D,
-                            0.0D);
-                    }
-                    for (int i = 0; i < 8; i++) {
-                        double dx = (rand.nextDouble() - 0.5D) * 0.5D;
-                        double dy = (rand.nextDouble() - 0.5D) * 0.5D;
-                        double dz = (rand.nextDouble() - 0.5D) * 0.5D;
-                        worldObj.spawnParticle(
-                            "bubble",
-                            posX + dx,
-                            posY + getEyeHeight() + dy,
-                            posZ + dz,
+                            this.posX + dx * step,
+                            this.posY + getEyeHeight() + dy * step,
+                            this.posZ + dz * step,
                             0.0D,
                             0.0D,
                             0.0D);
                     }
                 }
             }
-            if (distance > 4.0D) {
-                getNavigator().tryMoveToEntityLiving(target, 1.0D);
+        } else {
+            this.clientSideAttackTime = 0;
+        }
+    }
+
+    /**
+     * Exact 26.4 {@code GuardianMoveControl}: steers smoothly in 3D underwater without surfacing.
+     */
+    private void updateServerMovement() {
+        if (!isInWater()) {
+            setMoving(false);
+            return;
+        }
+        if (!this.hasSwimTarget) {
+            setMoving(false);
+            return;
+        }
+
+        double dx = this.swimTargetX - this.posX;
+        double dy = this.swimTargetY - this.posY;
+        double dz = this.swimTargetZ - this.posZ;
+        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (dist < 1.25D) {
+            clearSwimTarget();
+            return;
+        }
+
+        dy /= dist;
+        float targetYaw = (float) (Math.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
+        this.rotationYaw = limitAngle(this.rotationYaw, targetYaw, 90.0F);
+        this.renderYawOffset = this.rotationYaw;
+
+        float baseSpeed = (float) (this.swimSpeed
+            * getEntityAttribute(SharedMonsterAttributes.movementSpeed).getAttributeValue());
+        float speed = this.getAIMoveSpeed() + (baseSpeed - this.getAIMoveSpeed()) * 0.125F;
+        this.setAIMoveSpeed(speed);
+
+        double wobble = Math.sin((this.ticksExisted + getEntityId()) * 0.5D) * 0.05D;
+        double cosYaw = Math.cos(this.rotationYaw * (float) Math.PI / 180.0F);
+        double sinYaw = Math.sin(this.rotationYaw * (float) Math.PI / 180.0F);
+        this.motionX += wobble * cosYaw;
+        this.motionZ += wobble * sinYaw;
+        double wobbleY = Math.sin((this.ticksExisted + getEntityId()) * 0.75D) * 0.05D;
+        this.motionY += wobbleY * (sinYaw + cosYaw) * 0.25D;
+        this.motionY += (double) speed * dy * 0.1D;
+
+        // Forward thrust in facing direction (26.4 Guardian.travelInWater).
+        this.moveForward = speed * 2.0F;
+        double lookX = this.posX + dx / dist * 2.0D;
+        double lookY = this.posY + getEyeHeight() + dy;
+        double lookZ = this.posZ + dz / dist * 2.0D;
+        getLookHelper().setLookPosition(lookX, lookY, lookZ, 10.0F, 40.0F);
+        setMoving(true);
+    }
+
+    private static float limitAngle(float current, float target, float maxDelta) {
+        float delta = MathHelper.wrapAngleTo180_float(target - current);
+        if (delta > maxDelta) delta = maxDelta;
+        if (delta < -maxDelta) delta = -maxDelta;
+        return current + delta;
+    }
+
+    /**
+     * Exact 26.4 {@code Guardian.travelInWater}: 3D swimming drag (0.9) and gentle sink (-0.005) when idle.
+     */
+    @Override
+    public void moveEntityWithHeading(float strafe, float forward) {
+        if (!this.worldObj.isRemote && isInWater()) {
+            moveFlying(strafe, forward, 0.1F);
+            moveEntity(this.motionX, this.motionY, this.motionZ);
+            this.motionX *= 0.9D;
+            this.motionY *= 0.9D;
+            this.motionZ *= 0.9D;
+            if (!isMoving() && getAttackTarget() == null) {
+                this.motionY -= 0.005D;
+            }
+            // Prevent guardians from breaching out of the water surface.
+            int bx = MathHelper.floor_double(this.posX);
+            int by = MathHelper.floor_double(this.posY + this.height + 0.5D);
+            int bz = MathHelper.floor_double(this.posZ);
+            if (this.worldObj.getBlock(bx, by, bz)
+                .getMaterial() != Material.water && this.motionY > 0.0D) {
+                this.motionY = -0.02D;
+            }
+        } else {
+            super.moveEntityWithHeading(strafe, forward);
+        }
+    }
+
+    @Override
+    public boolean attackEntityFrom(DamageSource source, float amount) {
+        if (!this.worldObj.isRemote) {
+            // Exact 26.4 Guardian thorns: 2 damage to direct melee attackers while spikes are extended (!isMoving).
+            if (!isMoving() && !source.isMagicDamage()
+                && !source.isExplosion()
+                && !source.isProjectile()
+                && source.getSourceOfDamage() instanceof EntityLivingBase attacker
+                && attacker != this) {
+                attacker.attackEntityFrom(DamageSource.causeThornsDamage(this), 2.0F);
+            }
+            if (this.wanderGoal != null) {
+                this.wanderGoal.trigger();
+            }
+        }
+        return super.attackEntityFrom(source, amount);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void applyElderMiningFatigue() {
+        List<EntityPlayer> players = this.worldObj.getEntitiesWithinAABB(
+            EntityPlayer.class,
+            this.boundingBox.expand(ELDER_EFFECT_RADIUS, ELDER_EFFECT_RADIUS, ELDER_EFFECT_RADIUS));
+        for (EntityPlayer player : players) {
+            if (player.capabilities.isCreativeMode || player.capabilities.disableDamage) continue;
+            if (getDistanceSqToEntity(player) > ELDER_EFFECT_RADIUS * ELDER_EFFECT_RADIUS) continue;
+            PotionEffect existing = player.getActivePotionEffect(Potion.digSlowdown);
+            if (existing == null || existing.getAmplifier() < ELDER_EFFECT_AMPLIFIER || existing.getDuration() < 1200) {
+                player.addPotionEffect(
+                    new PotionEffect(Potion.digSlowdown.id, ELDER_EFFECT_DURATION, ELDER_EFFECT_AMPLIFIER));
+                this.worldObj.playSoundAtEntity(player, "mob.wither.spawn", 0.5F, 0.65F);
             }
         }
     }
 
     @Override
     protected void dropFewItems(boolean hitByPlayer, int looting) {
-        int shards = 1 + rand.nextInt(2 + looting);
+        int shards = 1 + this.rand.nextInt(2 + looting);
         for (int i = 0; i < shards; i++) {
             entityDropItem(new ItemStack(ModItems.prismarineShard), 0.0F);
         }
-        if (rand.nextBoolean()) {
+        if (this.rand.nextBoolean()) {
             entityDropItem(new ItemStack(ModItems.prismarineCrystals), 0.0F);
         }
         if (isElder()) {
-            entityDropItem(ModBlocksProxy.wetSponge(), 0.0F);
-            if (rand.nextBoolean()) entityDropItem(ModBlocksProxy.drySponge(), 0.0F);
-        } else if (rand.nextFloat() < 0.025F + looting * 0.01F) {
-            entityDropItem(ModBlocksProxy.drySponge(), 0.0F);
+            entityDropItem(new ItemStack(ModBlocks.sponge, 1, 1), 0.0F);
+            if (this.rand.nextBoolean()) {
+                entityDropItem(new ItemStack(ModBlocks.sponge, 1, 0), 0.0F);
+            }
+        } else if (this.rand.nextFloat() < 0.025F + looting * 0.01F) {
+            entityDropItem(new ItemStack(ModBlocks.sponge, 1, 0), 0.0F);
         }
     }
 
     @Override
-    public void writeEntityToNBT(net.minecraft.nbt.NBTTagCompound tag) {
+    public void writeEntityToNBT(NBTTagCompound tag) {
         super.writeEntityToNBT(tag);
         tag.setBoolean("Elder", isElder());
     }
 
     @Override
-    public void readEntityFromNBT(net.minecraft.nbt.NBTTagCompound tag) {
+    public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
-        setElder(tag.getBoolean("Elder"));
+        if (tag.getBoolean("Elder")) {
+            setElder(true);
+        }
     }
 
-    private static final class ModBlocksProxy {
+    /**
+     * Line-of-sight check matching 26.4 {@code ClipContext.Block.COLLIDER}: only solid opaque blocks block a guardian's
+     * laser, never underwater kelp, seagrass, coral plants or bubble columns (which 1.7.10's default
+     * {@code canEntityBeSeen} erroneously treats as opaque raycast obstacles).
+     */
+    public boolean hasGuardianLineOfSight(Entity target) {
+        if (target == null) return false;
+        double x0 = this.posX;
+        double y0 = this.posY + getEyeHeight();
+        double z0 = this.posZ;
+        double dx = target.posX - x0;
+        double dy = (target.posY + target.height * 0.5D) - y0;
+        double dz = target.posZ - z0;
+        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        int steps = Math.max(1, (int) Math.ceil(dist * 2.0D));
+        for (int i = 1; i < steps; i++) {
+            double t = (double) i / (double) steps;
+            int bx = MathHelper.floor_double(x0 + dx * t);
+            int by = MathHelper.floor_double(y0 + dy * t);
+            int bz = MathHelper.floor_double(z0 + dz * t);
+            if (this.worldObj.getBlock(bx, by, bz)
+                .isOpaqueCube()) {
+                return false;
+            }
+        }
+        return true;
+    }
 
-        static ItemStack wetSponge() {
-            return new ItemStack(com.marrybye.aquaacrobatics.common.block.ModBlocks.sponge, 1, 1);
+    /**
+     * Full 3D target acquisition replacing 1.7.10's {@code EntityAINearestAttackableTarget} (which only searches ±4
+     * blocks vertically and therefore misses players above/below in deep oceans and monuments). Prioritizes survival
+     * players in line of sight, then squids.
+     */
+    private static final class EntityAIGuardianNearestTarget extends EntityAIBase {
+
+        private final EntityGuardian guardian;
+        private EntityLivingBase candidate;
+
+        EntityAIGuardianNearestTarget(EntityGuardian guardian) {
+            this.guardian = guardian;
+            setMutexBits(1);
         }
 
-        static ItemStack drySponge() {
-            return new ItemStack(com.marrybye.aquaacrobatics.common.block.ModBlocks.sponge, 1, 0);
+        @Override
+        @SuppressWarnings("unchecked")
+        public boolean shouldExecute() {
+            if (this.guardian.getAttackTarget() != null && this.guardian.getAttackTarget()
+                .isEntityAlive()) {
+                return false;
+            }
+            double range = this.guardian.isElder() ? 20.0D : 16.0D;
+            double maxDistSq = range * range;
+
+            EntityPlayer bestPlayer = null;
+            double bestPlayerDistSq = maxDistSq;
+            List<EntityPlayer> players = this.guardian.worldObj
+                .getEntitiesWithinAABB(EntityPlayer.class, this.guardian.boundingBox.expand(range, range, range));
+            for (EntityPlayer player : players) {
+                if (!player.isEntityAlive() || player.capabilities.isCreativeMode
+                    || player.capabilities.disableDamage) {
+                    continue;
+                }
+                double dSq = this.guardian.getDistanceSqToEntity(player);
+                if (dSq < bestPlayerDistSq && this.guardian.hasGuardianLineOfSight(player)) {
+                    bestPlayer = player;
+                    bestPlayerDistSq = dSq;
+                }
+            }
+            if (bestPlayer != null) {
+                this.candidate = bestPlayer;
+                return true;
+            }
+
+            if (this.guardian.rand.nextInt(10) != 0) return false;
+            EntitySquid bestSquid = null;
+            double bestSquidDistSq = maxDistSq;
+            List<EntitySquid> squids = this.guardian.worldObj
+                .getEntitiesWithinAABB(EntitySquid.class, this.guardian.boundingBox.expand(range, range, range));
+            for (EntitySquid squid : squids) {
+                if (!squid.isEntityAlive()) continue;
+                double dSq = this.guardian.getDistanceSqToEntity(squid);
+                if (dSq > 9.0D && dSq < bestSquidDistSq && this.guardian.hasGuardianLineOfSight(squid)) {
+                    bestSquid = squid;
+                    bestSquidDistSq = dSq;
+                }
+            }
+            if (bestSquid != null) {
+                this.candidate = bestSquid;
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        public void startExecuting() {
+            this.guardian.setAttackTarget(this.candidate);
+        }
+    }
+
+    /** Exact 26.4 {@code Guardian.GuardianAttackGoal}: 80/60-tick laser charge + magic & mob damage. */
+    private static final class EntityAIGuardianAttack extends EntityAIBase {
+
+        private final EntityGuardian guardian;
+        private int attackTime;
+
+        EntityAIGuardianAttack(EntityGuardian guardian) {
+            this.guardian = guardian;
+            setMutexBits(3);
+        }
+
+        @Override
+        public boolean shouldExecute() {
+            EntityLivingBase target = this.guardian.getAttackTarget();
+            return isValidTarget(target);
+        }
+
+        @Override
+        public boolean continueExecuting() {
+            EntityLivingBase target = this.guardian.getAttackTarget();
+            if (!isValidTarget(target)) return false;
+            double maxRange = this.guardian.isElder() ? 22.0D : 18.0D;
+            return this.guardian.getDistanceSqToEntity(target) <= maxRange * maxRange;
+        }
+
+        private boolean isValidTarget(EntityLivingBase target) {
+            if (target == null || !target.isEntityAlive()) return false;
+            if (target instanceof EntityPlayer player
+                && (player.capabilities.isCreativeMode || player.capabilities.disableDamage)) {
+                return false;
+            }
+            return true;
+        }
+
+        @Override
+        public void startExecuting() {
+            this.attackTime = -10;
+            this.guardian.clearSwimTarget();
+            EntityLivingBase target = this.guardian.getAttackTarget();
+            if (target != null) {
+                this.guardian.getLookHelper()
+                    .setLookPositionWithEntity(target, 90.0F, 90.0F);
+            }
+            this.guardian.isAirBorne = true;
+        }
+
+        @Override
+        public void resetTask() {
+            this.guardian.setActiveAttackTarget(0);
+            this.guardian.setAttackTarget(null);
+            if (this.guardian.wanderGoal != null) {
+                this.guardian.wanderGoal.trigger();
+            }
+        }
+
+        @Override
+        public void updateTask() {
+            EntityLivingBase target = this.guardian.getAttackTarget();
+            if (target == null) return;
+
+            this.guardian.clearSwimTarget();
+            this.guardian.getLookHelper()
+                .setLookPositionWithEntity(target, 90.0F, 90.0F);
+
+            if (!this.guardian.hasGuardianLineOfSight(target)) {
+                this.guardian.setAttackTarget(null);
+                return;
+            }
+
+            this.attackTime++;
+            int duration = this.guardian.getAttackDuration();
+            if (this.attackTime == 0) {
+                this.guardian.setActiveAttackTarget(target.getEntityId());
+                this.guardian.playSound("portal.portal", 0.35F, 0.85F);
+            } else if (this.attackTime > 0 && this.attackTime < duration && (this.attackTime % 15) == 0) {
+                float progress = (float) this.attackTime / (float) duration;
+                this.guardian.playSound("portal.portal", 0.3F, 0.8F + progress * 0.9F);
+            } else if (this.attackTime >= duration) {
+                float magicDamage = 1.0F;
+                if (this.guardian.worldObj.difficultySetting == EnumDifficulty.HARD) {
+                    magicDamage += 2.0F;
+                }
+                if (this.guardian.isElder()) {
+                    magicDamage += 2.0F;
+                }
+                float baseDamage = (float) this.guardian.getEntityAttribute(SharedMonsterAttributes.attackDamage)
+                    .getAttributeValue();
+                this.guardian.playSound("mob.wither.shoot", 0.65F, this.guardian.isElder() ? 0.65F : 1.15F);
+                target.attackEntityFrom(DamageSource.causeMobDamage(this.guardian), baseDamage);
+                target.hurtResistantTime = 0;
+                target
+                    .attackEntityFrom(DamageSource.causeIndirectMagicDamage(this.guardian, this.guardian), magicDamage);
+                this.guardian.setAttackTarget(null);
+            }
+        }
+    }
+
+    /** 3D underwater wandering goal matching 26.4 {@code RandomStrollGoal} with water target selection. */
+    private static final class EntityAIGuardianWander extends EntityAIBase {
+
+        private final EntityGuardian guardian;
+        private int cooldown;
+        private boolean forceTrigger;
+
+        EntityAIGuardianWander(EntityGuardian guardian) {
+            this.guardian = guardian;
+            setMutexBits(1);
+        }
+
+        void trigger() {
+            this.forceTrigger = true;
+        }
+
+        @Override
+        public boolean shouldExecute() {
+            if (!this.guardian.isInWater()) return false;
+            if (this.guardian.hasActiveAttackTarget()) return false;
+            if (this.forceTrigger) {
+                this.forceTrigger = false;
+                return pickWaterPoint();
+            }
+            if (this.cooldown > 0) {
+                this.cooldown--;
+                return false;
+            }
+            int chance = this.guardian.isElder() ? 120 : 80;
+            if (this.guardian.rand.nextInt(chance) != 0) return false;
+            return pickWaterPoint();
+        }
+
+        @Override
+        public boolean continueExecuting() {
+            return this.guardian.isInWater() && !this.guardian.hasActiveAttackTarget() && this.guardian.hasSwimTarget;
+        }
+
+        @Override
+        public void resetTask() {
+            this.guardian.clearSwimTarget();
+            this.cooldown = 30 + this.guardian.rand.nextInt(40);
+        }
+
+        private boolean pickWaterPoint() {
+            for (int attempt = 0; attempt < 12; attempt++) {
+                int tx = MathHelper.floor_double(this.guardian.posX) + this.guardian.rand.nextInt(21) - 10;
+                int ty = MathHelper.floor_double(this.guardian.posY) + this.guardian.rand.nextInt(9) - 4;
+                int tz = MathHelper.floor_double(this.guardian.posZ) + this.guardian.rand.nextInt(21) - 10;
+                if (ty < 8 || ty > 58) continue;
+                if (this.guardian.worldObj.getBlock(tx, ty, tz)
+                    .getMaterial() == Material.water
+                    && this.guardian.worldObj.getBlock(tx, ty + 1, tz)
+                        .getMaterial() == Material.water) {
+                    this.guardian.setSwimTarget(tx + 0.5D, ty + 0.5D, tz + 0.5D, 1.0D);
+                    return true;
+                }
+            }
+            return false;
         }
     }
 }

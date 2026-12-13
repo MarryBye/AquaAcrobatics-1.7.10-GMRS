@@ -1,12 +1,17 @@
 package com.marrybye.aquaacrobatics.client.model;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ModelBase;
 import net.minecraft.client.model.ModelRenderer;
 import net.minecraft.entity.Entity;
+import net.minecraft.util.MathHelper;
+import net.minecraft.util.Vec3;
+
+import com.marrybye.aquaacrobatics.common.entity.EntityGuardian;
 
 /**
- * Guardian model rebuilt from the modern geometry. The old placeholder was a single cube over the 64x64 guardian
- * texture, so every UV was wrong. This version recreates the head, twelve spikes, the eye and the segmented tail.
+ * Direct port of Minecraft 26.4 {@code GuardianModel}: head, 12 retracting spikes, target-tracking eye, and 3-segment
+ * animated tail.
  */
 public class ModelGuardian extends ModelBase {
 
@@ -91,22 +96,47 @@ public class ModelGuardian extends ModelBase {
     @Override
     public void setRotationAngles(float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw,
         float headPitch, float scale, Entity entity) {
-        head.rotateAngleY = netHeadYaw / 57.295776F;
-        head.rotateAngleX = headPitch / 57.295776F;
+        head.rotateAngleY = netHeadYaw * ((float) Math.PI / 180.0F);
+        head.rotateAngleX = headPitch * ((float) Math.PI / 180.0F);
 
-        float swim = ageInTicks;
-        tail0.rotateAngleY = (float) Math.sin(swim) * (float) Math.PI * 0.05F;
-        tail1.rotateAngleY = (float) Math.sin(swim) * (float) Math.PI * 0.1F;
-        tail2.rotateAngleY = (float) Math.sin(swim) * (float) Math.PI * 0.15F;
+        float partialTicks = ageInTicks - (float) entity.ticksExisted;
+        float spikesAnim = 1.0F;
+        float tailAnim = ageInTicks * 0.125F;
+        if (entity instanceof EntityGuardian guardian) {
+            spikesAnim = guardian.getSpikesAnimation(partialTicks);
+            tailAnim = guardian.getTailAnimation(partialTicks);
 
+            Entity lookTarget = guardian.hasActiveAttackTarget() ? guardian.getActiveAttackTarget()
+                : Minecraft.getMinecraft().renderViewEntity;
+            if (lookTarget != null) {
+                double eyeY = guardian.posY + guardian.getEyeHeight();
+                double targetY = lookTarget.posY + lookTarget.getEyeHeight();
+                eye.rotationPointY = targetY > eyeY ? 0.0F : 1.0F;
+
+                Vec3 lookDir = guardian.getLook(partialTicks);
+                Vec3 horizLook = Vec3.createVectorHelper(lookDir.xCoord, 0.0D, lookDir.zCoord);
+                Vec3 delta = Vec3
+                    .createVectorHelper(guardian.posX - lookTarget.posX, 0.0D, guardian.posZ - lookTarget.posZ)
+                    .normalize();
+                delta.rotateAroundY((float) (Math.PI / 2.0D));
+                double dot = horizLook.dotProduct(delta);
+                eye.rotationPointX = MathHelper.sqrt_float((float) Math.abs(dot)) * 2.0F * (float) Math.signum(dot);
+            } else {
+                eye.rotationPointX = 0.0F;
+                eye.rotationPointY = 0.0F;
+            }
+        }
+
+        float withdrawal = (1.0F - spikesAnim) * 0.55F;
         for (int i = 0; i < spikes.length; i++) {
-            float offset = 1.0F + (float) Math.cos(ageInTicks * 1.5F + i) * 0.01F;
+            float offset = 1.0F + MathHelper.cos(ageInTicks * 1.5F + i) * 0.01F - withdrawal;
             spikes[i].rotationPointX = SPIKE_X[i] * offset;
             spikes[i].rotationPointY = 16.0F + SPIKE_Y[i] * offset;
             spikes[i].rotationPointZ = SPIKE_Z[i] * offset;
         }
 
-        eye.rotationPointX = 0.0F;
-        eye.rotationPointY = 0.0F;
+        tail0.rotateAngleY = MathHelper.sin(tailAnim) * (float) Math.PI * 0.05F;
+        tail1.rotateAngleY = MathHelper.sin(tailAnim) * (float) Math.PI * 0.1F;
+        tail2.rotateAngleY = MathHelper.sin(tailAnim) * (float) Math.PI * 0.15F;
     }
 }

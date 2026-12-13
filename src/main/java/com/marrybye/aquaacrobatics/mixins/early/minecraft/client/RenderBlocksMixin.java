@@ -5,6 +5,7 @@ import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.world.IBlockAccess;
+import net.minecraftforge.client.ForgeHooksClient;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -13,6 +14,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.marrybye.aquaacrobatics.client.render.WaterCellRenderer;
+import com.marrybye.aquaacrobatics.client.render.WaterShaderCompat;
+import com.marrybye.aquaacrobatics.common.fluid.FluidlogManager;
+import com.marrybye.aquaacrobatics.config.ConfigHandler;
 
 @Mixin(RenderBlocks.class)
 public abstract class RenderBlocksMixin {
@@ -21,13 +25,41 @@ public abstract class RenderBlocksMixin {
     public IBlockAccess blockAccess;
 
     /**
-     * Water plants and bubble columns are no longer a missing block in the water volume. The water is emitted into
-     * the translucent chunk mesh before the block itself, so lighting, depth and blending match normal water.
+     * Emits the water volume for underwater plants, bubble columns and waterlogged solid blocks directly into the
+     * translucent chunk mesh with the vanilla water shader material id, so lighting, depth, waves and shader
+     * reflections match normal water blocks.
      */
-    @Inject(method = "renderBlockByRenderType", at = @At("HEAD"))
+    @Inject(method = "renderBlockByRenderType", at = @At("HEAD"), cancellable = true)
     private void aqua$renderWaterCell(Block block, int x, int y, int z, CallbackInfoReturnable<Boolean> cir) {
-        if (!WaterCellRenderer.shouldRenderWaterCell(block, this.blockAccess)) return;
-        WaterCellRenderer.render(Tessellator.instance, this.blockAccess, x, y, z);
+        if (!WaterCellRenderer.isChunkRender(this.blockAccess)) return;
+
+        if (WaterCellRenderer.shouldRenderWaterCell(block, this.blockAccess)) {
+            short previous = WaterShaderCompat.begin();
+            try {
+                WaterCellRenderer.render(Tessellator.instance, this.blockAccess, x, y, z);
+            } finally {
+                WaterShaderCompat.end(previous);
+            }
+            return;
+        }
+
+        // Solid waterloggable blocks (fences, slabs, stairs, chests, ...) render their own solid geometry in pass 0
+        // and only emit their waterlogged water volume in pass 1.
+        if (ForgeHooksClient.getWorldRenderPass() == 1 && block.getRenderBlockPass() == 0
+            && FluidlogManager.enabled()
+            && FluidlogManager.isFluidloggable(block)) {
+            boolean rendered = false;
+            if ((ConfigHandler.fluidlogConfig == null || ConfigHandler.fluidlogConfig.renderWater)
+                && FluidlogManager.getWaterLevel(this.blockAccess, x, y, z) >= 0) {
+                short previous = WaterShaderCompat.begin();
+                try {
+                    rendered = WaterCellRenderer.render(Tessellator.instance, this.blockAccess, x, y, z);
+                } finally {
+                    WaterShaderCompat.end(previous);
+                }
+            }
+            cir.setReturnValue(rendered);
+        }
     }
 
     /**

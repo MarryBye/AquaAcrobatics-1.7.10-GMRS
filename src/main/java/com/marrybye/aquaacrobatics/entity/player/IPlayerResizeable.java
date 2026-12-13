@@ -64,4 +64,8 @@ public interface IPlayerResizeable {
 
     void setForcingCrawling(boolean flag);
 
+    void startSpinAttack(int ticks);
+
+    boolean isSpinAttacking();
+
 }

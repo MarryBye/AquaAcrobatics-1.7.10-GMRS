@@ -99,6 +99,15 @@ public class ConfigHandler {
         @Config.Name("Enable Conduit")
         @Config.Comment("Enable the conduit block and its prismarine frame effect.")
         public boolean enableConduit = true;
+
+        @Config.Name("Enable Magma Block")
+        @Config.Comment("Register Aqua Acrobatics' magma block. Disable if another mod (e.g. Et Futurum Requiem) provides magma; bubble columns automatically support modded magma blocks.")
+        @Config.RequiresMcRestart
+        public boolean enableMagmaBlock = true;
+
+        @Config.Name("Generate Underwater Magma")
+        @Config.Comment("Generate 26.4-style underwater magma clusters and downward bubble columns in deep oceans and underwater caves.")
+        public boolean generateUnderwaterMagma = true;
     }
 
     public static class FluidlogConfig {

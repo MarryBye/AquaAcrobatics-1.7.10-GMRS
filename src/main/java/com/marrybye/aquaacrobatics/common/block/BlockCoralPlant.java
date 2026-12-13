@@ -68,20 +68,42 @@ public class BlockCoralPlant extends Block implements IWaterCellBlock {
 
     @Override
     public boolean canBlockStay(World world, int x, int y, int z) {
+        if (!WaterHelper.isTouchingWater(world, x, y, z)) return false;
         Block below = world.getBlock(x, y - 1, z);
-        if (below != this && below != ModBlocks.coralBlock
-            && !below.isSideSolid(world, x, y - 1, z, net.minecraftforge.common.util.ForgeDirection.UP)) {
-            return false;
+        if (below == this || below == ModBlocks.coralBlock
+            || below.isSideSolid(world, x, y - 1, z, net.minecraftforge.common.util.ForgeDirection.UP)) {
+            return true;
         }
-        return WaterHelper.isTouchingWater(world, x, y, z);
+        // Wall-mounted coral fans (placed on sides of coral blocks by WorldGenCoral) can anchor horizontally.
+        if (this == ModBlocks.coralFan) {
+            return world.getBlock(x + 1, y, z)
+                .isOpaqueCube()
+                || world.getBlock(x - 1, y, z)
+                    .isOpaqueCube()
+                || world.getBlock(x, y, z + 1)
+                    .isOpaqueCube()
+                || world.getBlock(x, y, z - 1)
+                    .isOpaqueCube();
+        }
+        return false;
     }
 
     @Override
     public void onNeighborBlockChange(World world, int x, int y, int z, Block neighbour) {
         if (!canBlockStay(world, x, y, z)) {
             dropBlockAsItem(world, x, y, z, world.getBlockMetadata(x, y, z), 0);
-            world.setBlockToAir(x, y, z);
+            Block replacement = WaterHelper.isTouchingWater(world, x, y, z) ? net.minecraft.init.Blocks.water
+                : net.minecraft.init.Blocks.air;
+            world.setBlock(x, y, z, replacement, 0, 2);
         }
+    }
+
+    @Override
+    public boolean removedByPlayer(World world, net.minecraft.entity.player.EntityPlayer player, int x, int y, int z,
+        boolean willHarvest) {
+        Block replacement = WaterHelper.isTouchingWater(world, x, y, z) ? net.minecraft.init.Blocks.water
+            : net.minecraft.init.Blocks.air;
+        return world.setBlock(x, y, z, replacement, 0, 3);
     }
 
     @Override

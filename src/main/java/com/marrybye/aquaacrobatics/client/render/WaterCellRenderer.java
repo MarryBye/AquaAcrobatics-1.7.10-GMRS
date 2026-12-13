@@ -137,7 +137,20 @@ public final class WaterCellRenderer {
         if (selfLevel < 0) return false;
 
         Block self = access.getBlock(x, y, z);
-        if (!(self instanceof BlockLiquid) && !hasRealWaterNeighbour(access, x, y, z)) return false;
+        if (self instanceof IWaterCellBlock
+            && !(self instanceof com.marrybye.aquaacrobatics.common.block.BlockBubbleColumn)
+            && !hasRealWaterNeighbour(access, x, y, z)) {
+            return false;
+        }
+        // Retracted pistons are full opaque cubes — keep them waterlogged in data, but never draw outer water walls
+        // over their solid faces. Extended pistons (meta & 8 != 0) and piston heads render water around the shaft.
+        if (self instanceof net.minecraft.block.BlockPistonBase && (access.getBlockMetadata(x, y, z) & 8) == 0) {
+            return false;
+        }
+
+        // A cell completely surrounded by water or opaque blocks contributes no geometry. Checking this before
+        // computing the four liquid heights avoids most of the work for dense kelp/seagrass fields.
+        if (!hasExposedFace(access, x, y, z)) return false;
 
         // Same corner order as RenderBlocks.renderBlockLiquid.
         double height00 = getWaterHeight(access, x, y, z) - FACE_EPSILON;
@@ -150,24 +163,25 @@ public final class WaterCellRenderer {
         float red = ((color >> 16) & 255) / 255.0F;
         float green = ((color >> 8) & 255) / 255.0F;
         float blue = (color & 255) / 255.0F;
-        boolean fluidlogged = access.getBlock(x, y, z)
-            .getMaterial() != Material.water;
-        // A cell completely surrounded by water or opaque blocks contributes no geometry. Checking this before
-        // computing the four liquid heights avoids most of the work for dense kelp/seagrass fields.
-        if (!hasExposedFace(access, x, y, z)) return false;
 
         IIcon flowIcon = Blocks.water.getIcon(2, selfLevel);
         double flowAngle = FluidlogManager.getFlowAngle(access, x, y, z);
 
-        double x0 = x;
-        double x1 = x + 1.0D;
-        double z0 = z;
-        double z1 = z + 1.0D;
-        double yTop0 = y + height00;
-        double yTop1 = y + height01;
-        double yTop2 = y + height11;
-        double yTop3 = y + height10;
-        double yBottom = y + FACE_EPSILON;
+        // Waterlogged leaves are full 1x1 cutout cubes: inset the water volume slightly inside the leaf faces so
+        // leaf pixels cleanly win the depth test and water only shows through the cutout gaps (no solid blue walls).
+        boolean isLeaves = self instanceof net.minecraft.block.BlockLeavesBase;
+        double sideInset = isLeaves ? 0.002D : 0.0D;
+
+        double x0 = x + sideInset;
+        double x1 = x + 1.0D - sideInset;
+        double z0 = z + sideInset;
+        double z1 = z + 1.0D - sideInset;
+        double maxTop = isLeaves ? y + 1.0D - sideInset : y + 1.0D;
+        double yTop0 = Math.min(maxTop, y + height00);
+        double yTop1 = Math.min(maxTop, y + height01);
+        double yTop2 = Math.min(maxTop, y + height11);
+        double yTop3 = Math.min(maxTop, y + height10);
+        double yBottom = y + (isLeaves ? sideInset : FACE_EPSILON);
 
         boolean rendered = false;
 

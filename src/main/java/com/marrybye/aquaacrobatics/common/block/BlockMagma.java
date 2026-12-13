@@ -9,8 +9,6 @@ import net.minecraft.util.DamageSource;
 import net.minecraft.util.IIcon;
 import net.minecraft.world.World;
 
-import com.marrybye.aquaacrobatics.config.ConfigHandler;
-
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
@@ -30,28 +28,37 @@ public class BlockMagma extends Block {
 
     @Override
     public void updateTick(World world, int x, int y, int z, java.util.Random random) {
-        if (ConfigHandler.miscellaneousConfig == null || !ConfigHandler.miscellaneousConfig.bubbleColumns) return;
-        if (world.getBlock(x, y + 1, z)
-            .getMaterial() == Material.water) {
-            world.setBlock(x, y + 1, z, ModBlocks.bubbleColumn, BlockBubbleColumn.UP, 2);
-        }
+        if (!BlockBubbleColumn.isEnabled()) return;
+        BlockBubbleColumn.updateColumn(world, x, y + 1, z);
     }
 
     @Override
     public void onBlockAdded(World world, int x, int y, int z) {
-        world.scheduleBlockUpdate(x, y, z, this, 20);
+        if (!world.isRemote && BlockBubbleColumn.isEnabled()) {
+            world.scheduleBlockUpdate(x, y, z, this, 5);
+        }
+    }
+
+    @Override
+    public void onNeighborBlockChange(World world, int x, int y, int z, Block neighbour) {
+        if (!world.isRemote && BlockBubbleColumn.isEnabled()) {
+            world.scheduleBlockUpdate(x, y, z, this, 5);
+        }
     }
 
     @Override
     public void onEntityWalking(World world, int x, int y, int z, Entity entity) {
-        if (!world.isRemote && entity instanceof EntityLivingBase) {
+        if (!world.isRemote && entity instanceof EntityLivingBase && !entity.isSneaking() && !entity.isImmuneToFire()) {
             entity.attackEntityFrom(DamageSource.onFire, 1.0F);
         }
     }
 
     @Override
     public void onEntityCollidedWithBlock(World world, int x, int y, int z, Entity entity) {
-        if (!world.isRemote && entity instanceof EntityLivingBase && entity.onGround) {
+        if (!world.isRemote && entity instanceof EntityLivingBase
+            && entity.onGround
+            && !entity.isSneaking()
+            && !entity.isImmuneToFire()) {
             entity.attackEntityFrom(DamageSource.onFire, 1.0F);
         }
     }
