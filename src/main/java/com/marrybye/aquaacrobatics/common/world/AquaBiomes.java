@@ -12,6 +12,7 @@ import com.marrybye.aquaacrobatics.common.entity.EntityAquaFish;
 import com.marrybye.aquaacrobatics.common.entity.EntityDrowned;
 import com.marrybye.aquaacrobatics.common.entity.EntityGuardian;
 
+import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.registry.EntityRegistry;
 
 public final class AquaBiomes {
@@ -91,7 +92,10 @@ public final class AquaBiomes {
     private static int[] allocateIds(int count) {
         int[] ids = new int[count];
         int found = 0;
-        for (int id = 200; id < 256 && found < count; id++) {
+        // RWG reserves 200-224 for its base biomes. Keep Aqua's oceans after that range when both mods are installed;
+        // Aqua-only worlds keep the original 200+ allocation so existing ocean chunks stay valid.
+        int start = Loader.isModLoaded("rwg") || Loader.isModLoaded("RWG") ? 225 : 200;
+        for (int id = start; id < 256 && found < count; id++) {
             if (BiomeGenBase.getBiome(id) == null) ids[found++] = id;
         }
         return found == count ? ids : null;
