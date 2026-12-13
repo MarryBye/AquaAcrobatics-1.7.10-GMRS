@@ -25,10 +25,16 @@ public class EntityThrownTrident extends EntityThrowable {
     private static final int DATA_FLAGS = 20;
     private static final int DATA_LOYALTY = 21;
     private static final int DATA_OWNER_ID = 22;
+    private static final int DATA_IMPACT_X = 23;
+    private static final int DATA_IMPACT_Y = 24;
+    private static final int DATA_IMPACT_Z = 25;
+    private static final int DATA_IMPACT_YAW = 26;
+    private static final int DATA_IMPACT_PITCH = 27;
 
     private static final int FLAG_STUCK = 1;
     private static final int FLAG_RETURNING = 2;
     private static final int FLAG_PLAYER_OWNED = 4;
+    private static final int FLAG_HAS_IMPACT = 8;
 
     private ItemStack trident = new ItemStack(ModItems.trident);
     private boolean returning;
@@ -38,6 +44,12 @@ public class EntityThrownTrident extends EntityThrowable {
     private boolean playerOwned;
     private int stuckTicks;
     private boolean playedReturnSound;
+    private boolean snappedToImpact;
+    private double impactX;
+    private double impactY;
+    private double impactZ;
+    private float impactYaw;
+    private float impactPitch;
 
     public EntityThrownTrident(World world) {
         super(world);
@@ -64,6 +76,11 @@ public class EntityThrownTrident extends EntityThrowable {
         dataWatcher.addObject(DATA_FLAGS, (byte) 0);
         dataWatcher.addObject(DATA_LOYALTY, (byte) 0);
         dataWatcher.addObject(DATA_OWNER_ID, -1);
+        dataWatcher.addObject(DATA_IMPACT_X, 0.0F);
+        dataWatcher.addObject(DATA_IMPACT_Y, 0.0F);
+        dataWatcher.addObject(DATA_IMPACT_Z, 0.0F);
+        dataWatcher.addObject(DATA_IMPACT_YAW, 0.0F);
+        dataWatcher.addObject(DATA_IMPACT_PITCH, 0.0F);
     }
 
     private void syncFlags() {
@@ -71,7 +88,51 @@ public class EntityThrownTrident extends EntityThrowable {
         if (stuck) flags |= FLAG_STUCK;
         if (returning) flags |= FLAG_RETURNING;
         if (playerOwned) flags |= FLAG_PLAYER_OWNED;
+        if (stuck) flags |= FLAG_HAS_IMPACT;
         dataWatcher.updateObject(DATA_FLAGS, (byte) flags);
+    }
+
+    private void syncImpact() {
+        dataWatcher.updateObject(DATA_IMPACT_X, (float) impactX);
+        dataWatcher.updateObject(DATA_IMPACT_Y, (float) impactY);
+        dataWatcher.updateObject(DATA_IMPACT_Z, (float) impactZ);
+        dataWatcher.updateObject(DATA_IMPACT_YAW, impactYaw);
+        dataWatcher.updateObject(DATA_IMPACT_PITCH, impactPitch);
+    }
+
+    private boolean hasImpactSynced() {
+        return (dataWatcher.getWatchableObjectByte(DATA_FLAGS) & FLAG_HAS_IMPACT) != 0;
+    }
+
+    /**
+     * The client simulates the throwable one or more ticks ahead of the server. Once the stuck flag arrives, a plain
+     * relative position update can leave the model embedded in the block while the server pick-up box stays on the
+     * surface. Snapping to the exact impact point keeps the visible trident where it can actually be picked up.
+     */
+    private void snapToImpact() {
+        if (snappedToImpact || !hasImpactSynced()) {
+            return;
+        }
+        snappedToImpact = true;
+        impactX = dataWatcher.getWatchableObjectFloat(DATA_IMPACT_X);
+        impactY = dataWatcher.getWatchableObjectFloat(DATA_IMPACT_Y);
+        impactZ = dataWatcher.getWatchableObjectFloat(DATA_IMPACT_Z);
+        impactYaw = dataWatcher.getWatchableObjectFloat(DATA_IMPACT_YAW);
+        impactPitch = dataWatcher.getWatchableObjectFloat(DATA_IMPACT_PITCH);
+        posX = lastTickPosX = prevPosX = impactX;
+        posY = lastTickPosY = prevPosY = impactY;
+        posZ = lastTickPosZ = prevPosZ = impactZ;
+        rotationYaw = prevRotationYaw = impactYaw;
+        rotationPitch = prevRotationPitch = impactPitch;
+        setPosition(posX, posY, posZ);
+    }
+
+    private void restoreImpactRotation() {
+        if (!stuck || returning || !hasImpactSynced()) {
+            return;
+        }
+        rotationYaw = prevRotationYaw = impactYaw;
+        rotationPitch = prevRotationPitch = impactPitch;
     }
 
     private boolean isStuckSynced() {
@@ -110,6 +171,9 @@ public class EntityThrownTrident extends EntityThrowable {
             return;
         }
         if (isStuckSynced()) {
+            if (worldObj.isRemote) {
+                snapToImpact();
+            }
             lastTickPosX = posX;
             lastTickPosY = posY;
             lastTickPosZ = posZ;
@@ -126,12 +190,18 @@ public class EntityThrownTrident extends EntityThrowable {
             return;
         }
         super.onUpdate();
+        if (stuck) {
+            // EntityThrowable recomputes yaw and pitch from the zeroed motion after onImpact, which would rotate the
+            // trident upright in the ground. Keep the flight orientation of the impact instead.
+            restoreImpactRotation();
+        }
     }
 
     private void startReturning() {
         returning = true;
         stuck = false;
         stuckTicks = 0;
+        snappedToImpact = false;
         noClip = true;
         motionX = motionY = motionZ = 0.0D;
         syncFlags();
@@ -229,13 +299,28 @@ public class EntityThrownTrident extends EntityThrowable {
         }
 
         // Block impact. EntityThrowable has no public ground state for a custom projectile, so keep our own.
+        // Match 26.4 AbstractArrow: stop just before the surface and keep the incoming flight orientation.
+        double incomingX = motionX;
+        double incomingY = motionY;
+        double incomingZ = motionZ;
+        float horizontal = MathHelper.sqrt_double(incomingX * incomingX + incomingZ * incomingZ);
+        impactYaw = (float) (Math.atan2(incomingX, incomingZ) * 180.0D / Math.PI);
+        impactPitch = (float) (Math.atan2(incomingY, horizontal) * 180.0D / Math.PI);
+        impactX = result.hitVec.xCoord - Math.signum(incomingX) * 0.05D;
+        impactY = result.hitVec.yCoord - Math.signum(incomingY) * 0.05D;
+        impactZ = result.hitVec.zCoord - Math.signum(incomingZ) * 0.05D;
+
         stuck = true;
         stuckTicks = 0;
+        snappedToImpact = false;
         motionX = motionY = motionZ = 0.0D;
-        posX = result.hitVec.xCoord;
-        posY = result.hitVec.yCoord;
-        posZ = result.hitVec.zCoord;
+        posX = impactX;
+        posY = impactY;
+        posZ = impactZ;
+        rotationYaw = prevRotationYaw = impactYaw;
+        rotationPitch = prevRotationPitch = impactPitch;
         setPosition(posX, posY, posZ);
+        syncImpact();
         syncFlags();
     }
 
@@ -287,8 +372,17 @@ public class EntityThrownTrident extends EntityThrowable {
         creative = tag.getBoolean("Creative");
         playerOwned = tag.getBoolean("PlayerOwned");
         stuckTicks = tag.getInteger("StuckTicks");
+        impactX = posX;
+        impactY = posY;
+        impactZ = posZ;
+        impactYaw = rotationYaw;
+        impactPitch = rotationPitch;
+        snappedToImpact = false;
         noClip = returning;
         dataWatcher.updateObject(DATA_LOYALTY, (byte) ModEnchantments.loyalty(trident));
+        if (stuck) {
+            syncImpact();
+        }
         syncFlags();
     }
 }
