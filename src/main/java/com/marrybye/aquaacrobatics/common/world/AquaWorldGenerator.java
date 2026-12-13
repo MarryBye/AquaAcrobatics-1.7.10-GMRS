@@ -39,6 +39,11 @@ public class AquaWorldGenerator implements IWorldGenerator {
         boolean isOcean = AquaBiomes.isOcean(biome);
         boolean isBeach = biome == BiomeGenBase.beach || biome == BiomeGenBase.coldBeach
             || biome == BiomeGenBase.stoneBeach;
+        // Coral and kelp features can reach several blocks past the chunk border. Do not start them in an ocean
+        // chunk that touches a river, otherwise a warm river receives coral appendages from the neighbouring ocean.
+        boolean touchesRiver = isRiverAt(world, centerX - 7, centerZ - 7) || isRiverAt(world, centerX + 7, centerZ - 7)
+            || isRiverAt(world, centerX - 7, centerZ + 7)
+            || isRiverAt(world, centerX + 7, centerZ + 7);
 
         if (isOcean) {
             // Seal any stray floating air pockets submerged in ocean water before structures generate.
@@ -56,7 +61,7 @@ public class AquaWorldGenerator implements IWorldGenerator {
             }
 
             boolean frozen = AquaBiomes.isFrozen(biome, seed, centerX, centerZ);
-            if (!frozen) {
+            if (!frozen && !touchesRiver) {
                 boolean warmReef = AquaBiomes.isWarmReef(biome, seed, centerX, centerZ);
                 boolean lukewarm = !warmReef && AquaBiomes.isLukewarm(biome, seed, centerX, centerZ);
                 boolean deep = AquaBiomes.isDeep(biome);
@@ -89,5 +94,9 @@ public class AquaWorldGenerator implements IWorldGenerator {
                 WorldGenBuriedTreasure.tryGenerate(world, random, chunkX, chunkZ);
             }
         }
+    }
+
+    private static boolean isRiverAt(World world, int x, int z) {
+        return AquaBiomes.isRiver(world.getBiomeGenForCoords(x, z));
     }
 }
