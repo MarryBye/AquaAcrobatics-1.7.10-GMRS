@@ -29,10 +29,10 @@ import cpw.mods.fml.common.gameevent.TickEvent;
  */
 public final class OceanSpawnHandler {
 
-    private static final int SPAWN_INTERVAL_TICKS = 80;
-    private static final int FISH_SPAWN_INTERVAL_TICKS = 60;
-    private static final int MAX_DROWNED_NEAR_PLAYER = 8;
-    private static final int MAX_FISH_NEAR_PLAYER = 14;
+    private static final int SPAWN_INTERVAL_TICKS = 40;
+    private static final int FISH_SPAWN_INTERVAL_TICKS = 40;
+    private static final int MAX_DROWNED_NEAR_PLAYER = 16;
+    private static final int MAX_FISH_NEAR_PLAYER = 24;
 
     @SuppressWarnings("unchecked")
     @SubscribeEvent
@@ -88,7 +88,7 @@ public final class OceanSpawnHandler {
             if (world.getBlockLightValue(sx, sy, sz) > 7) continue;
             if (world.getClosestPlayer(sx + 0.5D, sy, sz + 0.5D, 24.0D) != null) continue;
 
-            int groupSize = isRiver ? 1 + rand.nextInt(2) : 1;
+            int groupSize = 1 + rand.nextInt(3);
             for (int g = 0; g < groupSize; g++) {
                 int gx = sx + rand.nextInt(5) - 2;
                 int gz = sz + rand.nextInt(5) - 2;
@@ -115,8 +115,8 @@ public final class OceanSpawnHandler {
 
             int px = MathHelper.floor_double(player.posX);
             int pz = MathHelper.floor_double(player.posZ);
-            // Try up to 2 samples per player so narrow rivers are found reliably.
-            for (int attempt = 0; attempt < 2; attempt++) {
+            // Try up to 3 samples per player so narrow rivers and deep ocean columns are found reliably.
+            for (int attempt = 0; attempt < 3; attempt++) {
                 double angle = rand.nextDouble() * Math.PI * 2.0D;
                 double dist = 16.0D + rand.nextDouble() * 32.0D;
                 int sx = px + MathHelper.floor_double(Math.cos(angle) * dist);
@@ -135,7 +135,7 @@ public final class OceanSpawnHandler {
                     .getMaterial() != Material.water) continue;
                 if (world.getClosestPlayer(sx + 0.5D, sy, sz + 0.5D, 14.0D) != null) continue;
 
-                int schoolSize = isRiver ? (2 + rand.nextInt(2)) : (2 + rand.nextInt(3));
+                int schoolSize = isRiver ? (3 + rand.nextInt(2)) : (3 + rand.nextInt(3));
                 int species = -1;
                 for (int g = 0; g < schoolSize; g++) {
                     int gx = sx + rand.nextInt(5) - 2;

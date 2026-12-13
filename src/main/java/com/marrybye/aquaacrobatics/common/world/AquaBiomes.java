@@ -10,7 +10,6 @@ import net.minecraftforge.common.BiomeManager;
 import com.marrybye.aquaacrobatics.AquaAcrobatics;
 import com.marrybye.aquaacrobatics.common.entity.EntityAquaFish;
 import com.marrybye.aquaacrobatics.common.entity.EntityDrowned;
-import com.marrybye.aquaacrobatics.common.entity.EntityGuardian;
 
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.registry.EntityRegistry;
@@ -58,9 +57,7 @@ public final class AquaBiomes {
                 BiomeGenAquaOcean ocean = (BiomeGenAquaOcean) biome;
                 ocean.addWaterCreature(EntityAquaFish.class, 10, 1, 3);
                 ocean.addWaterCreature(EntityDrowned.class, 6, 1, 2);
-                if (ocean.isDeep()) {
-                    ocean.addWaterCreature(EntityGuardian.class, 3, 1, 2);
-                }
+                // Guardians are monument-only in 26.4; OceanMonumentPieces spawns them directly.
             }
         }
     }
@@ -75,9 +72,7 @@ public final class AquaBiomes {
             if (isOcean(biome)) {
                 EntityRegistry.addSpawn(EntityAquaFish.class, 10, 1, 3, EnumCreatureType.waterCreature, biome);
                 EntityRegistry.addSpawn(EntityDrowned.class, 6, 1, 2, EnumCreatureType.waterCreature, biome);
-                if (isDeep(biome)) {
-                    EntityRegistry.addSpawn(EntityGuardian.class, 3, 1, 2, EnumCreatureType.waterCreature, biome);
-                }
+                // No natural guardians: 26.4 only spawns them from the monument spawn override.
             } else if (isRiver(biome)) {
                 EntityRegistry.addSpawn(EntityAquaFish.class, 6, 1, 3, EnumCreatureType.waterCreature, biome);
                 EntityRegistry.addSpawn(EntityDrowned.class, 12, 1, 2, EnumCreatureType.waterCreature, biome);
@@ -165,6 +160,12 @@ public final class AquaBiomes {
         if (biome == BiomeGenBase.frozenOcean || biome.getEnableSnow() || biome.temperature <= 0.15F) return false;
         if (biome.biomeName != null) {
             String name = biome.biomeName.toLowerCase(Locale.ROOT);
+            if (name.contains("hot ocean") || name.contains("wet ocean") || name.contains("ocean oasis")) {
+                return true;
+            }
+            if (name.contains("temperate ocean") || name.contains("cold ocean") || name.contains("ice ocean")) {
+                return false;
+            }
             if (name.contains("coral") || name.contains("warm") || name.contains("tropical")) return true;
             if (name.contains("frozen") || name.contains("cold") || name.contains("ice")) return false;
         }
@@ -181,6 +182,12 @@ public final class AquaBiomes {
         if (biome == BiomeGenBase.frozenOcean || biome.getEnableSnow() || biome.temperature <= 0.25F) return true;
         if (biome.biomeName != null) {
             String name = biome.biomeName.toLowerCase(Locale.ROOT);
+            if (name.contains("cold ocean") || name.contains("ice ocean")) return true;
+            if (name.contains("hot ocean") || name.contains("wet ocean")
+                || name.contains("ocean oasis")
+                || name.contains("temperate ocean")) {
+                return false;
+            }
             if (name.contains("kelp") || name.contains("cold") || name.contains("frozen") || name.contains("ice")) {
                 return true;
             }
@@ -197,6 +204,12 @@ public final class AquaBiomes {
         if (biome == BiomeGenBase.frozenOcean || biome.getEnableSnow() || biome.temperature <= 0.15F) return false;
         if (biome.biomeName != null) {
             String name = biome.biomeName.toLowerCase(Locale.ROOT);
+            if (name.contains("hot ocean") || name.contains("wet ocean") || name.contains("ocean oasis")) {
+                return true;
+            }
+            if (name.contains("temperate ocean") || name.contains("cold ocean") || name.contains("ice ocean")) {
+                return false;
+            }
             if (name.contains("coral") || name.contains("warm") || name.contains("tropical")) return true;
             if (name.contains("frozen") || name.contains("cold") || name.contains("ice")) return false;
         }
@@ -209,6 +222,16 @@ public final class AquaBiomes {
         if (biome == lukewarmOcean || biome == deepLukewarmOcean) return true;
         if (isAquaOcean(biome)) return false;
         if (biome == BiomeGenBase.frozenOcean || biome.getEnableSnow() || biome.temperature <= 0.15F) return false;
+        if (biome.biomeName != null) {
+            String name = biome.biomeName.toLowerCase(Locale.ROOT);
+            if (name.contains("temperate ocean")) return true;
+            if (name.contains("hot ocean") || name.contains("wet ocean")
+                || name.contains("ocean oasis")
+                || name.contains("cold ocean")
+                || name.contains("ice ocean")) {
+                return false;
+            }
+        }
         double c = GenLayerAquaOceans.climateAt(seed, x, z);
         return c > 0.02D && c <= 0.30D;
     }
@@ -221,6 +244,16 @@ public final class AquaBiomes {
         if (biome == null) return false;
         if (isFrozen(biome)) return true;
         if (isAquaOcean(biome)) return false;
+        if (biome.biomeName != null) {
+            String name = biome.biomeName.toLowerCase(Locale.ROOT);
+            if (name.contains("ice ocean")) return true;
+            if (name.contains("hot ocean") || name.contains("wet ocean")
+                || name.contains("ocean oasis")
+                || name.contains("temperate ocean")
+                || name.contains("cold ocean")) {
+                return false;
+            }
+        }
         if (biome.getEnableSnow() || biome.temperature <= 0.15F) return true;
         return GenLayerAquaOceans.climateAt(seed, x, z) <= -0.30D;
     }
