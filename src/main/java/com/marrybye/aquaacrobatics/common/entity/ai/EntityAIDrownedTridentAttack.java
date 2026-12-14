@@ -108,7 +108,7 @@ public class EntityAIDrownedTridentAttack extends EntityAIBase {
         trident.setThrowableHeading(dx, dy + horiz * 0.2D, dz, 1.6F, inaccuracy);
         attacker.worldObj.playSoundAtEntity(
             attacker,
-            "random.bow",
+            "aquaacrobatics:entity.drowned.shoot",
             1.0F,
             1.0F / (attacker.getRNG()
                 .nextFloat() * 0.4F + 0.8F));

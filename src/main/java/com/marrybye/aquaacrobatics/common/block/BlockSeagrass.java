@@ -1,5 +1,6 @@
 package com.marrybye.aquaacrobatics.common.block;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
@@ -14,6 +15,7 @@ import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.IIcon;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
+import net.minecraftforge.common.IShearable;
 
 import com.marrybye.aquaacrobatics.common.item.ModItems;
 import com.marrybye.aquaacrobatics.common.util.WaterHelper;
@@ -24,7 +26,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 /**
  * Seagrass. Metadata 0 is the single block, 1 the lower and 2 the upper half of tall seagrass.
  */
-public class BlockSeagrass extends Block implements IWaterCellBlock {
+public class BlockSeagrass extends Block implements IWaterCellBlock, IShearable {
 
     @SideOnly(Side.CLIENT)
     private IIcon singleIcon;
@@ -86,12 +88,8 @@ public class BlockSeagrass extends Block implements IWaterCellBlock {
 
     @Override
     public void onNeighborBlockChange(World world, int x, int y, int z, Block neighbour) {
-        int meta = world.getBlockMetadata(x, y, z);
         if (!canBlockStay(world, x, y, z)) {
             Block replacement = WaterHelper.isTouchingWater(world, x, y, z) ? Blocks.water : Blocks.air;
-            if (meta != 2) {
-                dropBlockAsItem(world, x, y, z, meta, 0);
-            }
             world.setBlock(x, y, z, replacement, 0, 2);
         }
     }
@@ -105,7 +103,20 @@ public class BlockSeagrass extends Block implements IWaterCellBlock {
 
     @Override
     public Item getItemDropped(int meta, Random random, int fortune) {
-        return ModItems.seagrass;
+        // Matches Minecraft 26.4: seagrass drops nothing unless harvested with Shears.
+        return null;
+    }
+
+    @Override
+    public boolean isShearable(ItemStack item, IBlockAccess world, int x, int y, int z) {
+        return true;
+    }
+
+    @Override
+    public ArrayList<ItemStack> onSheared(ItemStack item, IBlockAccess world, int x, int y, int z, int fortune) {
+        ArrayList<ItemStack> ret = new ArrayList<ItemStack>();
+        ret.add(new ItemStack(ModItems.seagrass, 1, 0));
+        return ret;
     }
 
     @Override

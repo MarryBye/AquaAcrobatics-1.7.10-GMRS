@@ -55,13 +55,13 @@ public class EntityDrowned extends EntityMob {
         this.tasks.addTask(1, new EntityAIDrownedGoToWater(this, 1.0D));
         this.tasks.addTask(2, new EntityAIDrownedTridentAttack(this, 1.0D, 40, 10.0F));
         this.tasks.addTask(3, new EntityAIDrownedMeleeAttack(this, 1.0D));
-        this.tasks.addTask(7, new EntityAIWander(this, 1.0D));
+        this.tasks.addTask(7, new EntityAIDrownedWander(this, 1.0D));
         this.tasks.addTask(8, new EntityAIWatchClosest(this, EntityPlayer.class, 8.0F));
         this.tasks.addTask(9, new EntityAILookIdle(this));
 
         this.targetTasks.addTask(1, new EntityAIHurtByTarget(this, true));
         this.targetTasks.addTask(2, new EntityAIDrownedNearestTarget(this));
-        this.targetTasks.addTask(3, new EntityAINearestAttackableTarget(this, EntityVillager.class, 0, false));
+        this.targetTasks.addTask(3, new EntityAINearestAttackableTarget(this, EntityVillager.class, 20, false));
     }
 
     @Override
@@ -181,28 +181,27 @@ public class EntityDrowned extends EntityMob {
 
     @Override
     protected String getLivingSound() {
-        return "mob.zombie.say";
+        return isInWater() ? "aquaacrobatics:entity.drowned.ambient_water" : "aquaacrobatics:entity.drowned.ambient";
     }
 
     @Override
     protected String getHurtSound() {
-        return "mob.zombie.hurt";
+        return isInWater() ? "aquaacrobatics:entity.drowned.hurt_water" : "aquaacrobatics:entity.drowned.hurt";
     }
 
     @Override
     protected String getDeathSound() {
-        return "mob.zombie.death";
+        return isInWater() ? "aquaacrobatics:entity.drowned.death_water" : "aquaacrobatics:entity.drowned.death";
     }
 
     @Override
     protected void func_145780_a(int x, int y, int z, Block block) {
-        playSound("mob.zombie.step", 0.15F, 1.0F);
+        playSound("aquaacrobatics:entity.drowned.step", 0.15F, 1.0F);
     }
 
     @Override
-    protected float getSoundPitch() {
-        return isInWater() ? 0.65F + (this.rand.nextFloat() - this.rand.nextFloat()) * 0.1F
-            : 0.8F + (this.rand.nextFloat() - this.rand.nextFloat()) * 0.1F;
+    protected String getSwimSound() {
+        return "aquaacrobatics:entity.drowned.swim";
     }
 
     @Override
@@ -417,16 +416,18 @@ public class EntityDrowned extends EntityMob {
                 .isEntityAlive()) {
                 return false;
             }
-            if (this.drowned.rand.nextInt(5) != 0) return false;
+            if (this.drowned.rand.nextInt(10) != 0) return false;
             double range = 24.0D;
             double bestDistSq = range * range;
             EntityPlayer best = null;
-            List<EntityPlayer> players = this.drowned.worldObj
-                .getEntitiesWithinAABB(EntityPlayer.class, this.drowned.boundingBox.expand(range, 16.0D, range));
-            for (EntityPlayer player : players) {
-                if (!this.drowned.okTarget(player)) continue;
+            List<EntityPlayer> players = this.drowned.worldObj.playerEntities;
+            for (int i = 0; i < players.size(); i++) {
+                EntityPlayer player = players.get(i);
+                if (Math.abs(player.posY - this.drowned.posY) > 16.0D) continue;
                 double dSq = this.drowned.getDistanceSqToEntity(player);
-                if (dSq < bestDistSq && this.drowned.hasWaterLineOfSight(player)) {
+                if (dSq >= bestDistSq) continue;
+                if (!this.drowned.okTarget(player)) continue;
+                if (this.drowned.hasWaterLineOfSight(player)) {
                     best = player;
                     bestDistSq = dSq;
                 }
@@ -543,6 +544,73 @@ public class EntityDrowned extends EntityMob {
         public void startExecuting() {
             this.drowned.getNavigator()
                 .tryMoveToXYZ(this.waterX, this.waterY, this.waterZ, this.speed);
+        }
+    }
+
+    /**
+     * Seafloor wander that avoids running 1.7.10's expensive 35-block 2D A* {@code PathFinder} across open ocean water.
+     * On land, delegates to vanilla {@link EntityAIWander}; underwater, strolls smoothly along a random heading.
+     */
+    private static final class EntityAIDrownedWander extends EntityAIWander {
+
+        private final EntityDrowned drowned;
+        private double dirX;
+        private double dirZ;
+        private int swimTicks;
+
+        EntityAIDrownedWander(EntityDrowned drowned, double speed) {
+            super(drowned, speed);
+            this.drowned = drowned;
+        }
+
+        @Override
+        public boolean shouldExecute() {
+            if (!this.drowned.isInWater()) {
+                return super.shouldExecute();
+            }
+            if (this.drowned.getAttackTarget() != null) return false;
+            if (this.drowned.rand.nextInt(60) != 0) return false;
+            double angle = this.drowned.rand.nextDouble() * Math.PI * 2.0D;
+            this.dirX = Math.cos(angle);
+            this.dirZ = Math.sin(angle);
+            this.swimTicks = 40 + this.drowned.rand.nextInt(40);
+            return true;
+        }
+
+        @Override
+        public boolean continueExecuting() {
+            if (!this.drowned.isInWater()) {
+                return super.continueExecuting();
+            }
+            return this.swimTicks > 0 && this.drowned.getAttackTarget() == null;
+        }
+
+        @Override
+        public void startExecuting() {
+            if (!this.drowned.isInWater()) {
+                super.startExecuting();
+            } else {
+                this.drowned.getNavigator()
+                    .clearPathEntity();
+            }
+        }
+
+        @Override
+        public void updateTask() {
+            if (!this.drowned.isInWater()) {
+                super.updateTask();
+                return;
+            }
+            this.swimTicks--;
+            if (this.drowned.isCollidedHorizontally) {
+                this.dirX = -this.dirX;
+                this.dirZ = -this.dirZ;
+            }
+            this.drowned.motionX += this.dirX * 0.012D;
+            this.drowned.motionZ += this.dirZ * 0.012D;
+            float yaw = (float) (Math.atan2(this.dirZ, this.dirX) * 180.0D / Math.PI) - 90.0F;
+            this.drowned.rotationYaw = limitAngle(this.drowned.rotationYaw, yaw, 15.0F);
+            this.drowned.renderYawOffset = this.drowned.rotationYaw;
         }
     }
 }

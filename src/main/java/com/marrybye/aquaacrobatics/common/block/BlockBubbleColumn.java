@@ -301,9 +301,10 @@ public class BlockBubbleColumn extends Block implements IWaterCellBlock {
                 x + 0.5D,
                 y + 0.5D,
                 z + 0.5D,
-                "liquid.water",
+                up ? "aquaacrobatics:block.bubble_column.upwards_ambient"
+                    : "aquaacrobatics:block.bubble_column.whirlpool_ambient",
                 0.2F + random.nextFloat() * 0.2F,
-                up ? 1.15F + random.nextFloat() * 0.15F : 0.75F + random.nextFloat() * 0.15F,
+                0.9F + random.nextFloat() * 0.15F,
                 false);
         }
     }

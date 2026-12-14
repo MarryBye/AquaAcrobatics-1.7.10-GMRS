@@ -239,7 +239,7 @@ public class EntityThrownTrident extends EntityThrowable {
 
         if (worldObj.isRemote && !playedReturnSound) {
             playedReturnSound = true;
-            worldObj.playSound(posX, posY, posZ, "random.bow", 0.6F, 1.4F, false);
+            worldObj.playSound(posX, posY, posZ, "aquaacrobatics:item.trident.return", 1.0F, 1.0F, false);
         }
 
         noClip = true;
@@ -289,6 +289,7 @@ public class EntityThrownTrident extends EntityThrowable {
                 damage += 2.5F * ModEnchantments.impaling(trident);
             }
             result.entityHit.attackEntityFrom(DamageSource.causeThrownDamage(this, getThrower()), damage);
+            worldObj.playSoundAtEntity(this, "aquaacrobatics:item.trident.hit", 1.0F, 1.0F);
             strikeLightning(result.entityHit.posX, result.entityHit.posY, result.entityHit.posZ);
             if (playerOwned && ModEnchantments.loyalty(trident) > 0) {
                 startReturning();
@@ -320,6 +321,7 @@ public class EntityThrownTrident extends EntityThrowable {
         rotationYaw = prevRotationYaw = impactYaw;
         rotationPitch = prevRotationPitch = impactPitch;
         setPosition(posX, posY, posZ);
+        worldObj.playSoundAtEntity(this, "aquaacrobatics:item.trident.hit_ground", 1.0F, 1.0F);
         syncImpact();
         syncFlags();
     }
@@ -332,6 +334,7 @@ public class EntityThrownTrident extends EntityThrowable {
         int bz = MathHelper.floor_double(z);
         if (!worldObj.canBlockSeeTheSky(bx, by, bz)) return;
         worldObj.addWeatherEffect(new EntityLightningBolt(worldObj, x, y, z));
+        worldObj.playSoundEffect(x, y, z, "aquaacrobatics:item.trident.thunder", 5.0F, 1.0F);
     }
 
     private void dropAndDie() {

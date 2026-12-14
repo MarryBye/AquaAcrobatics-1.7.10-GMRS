@@ -32,10 +32,10 @@ import cpw.mods.fml.common.gameevent.TickEvent;
  */
 public final class OceanSpawnHandler {
 
-    private static final int SPAWN_INTERVAL_TICKS = 40;
-    private static final int FISH_SPAWN_INTERVAL_TICKS = 40;
-    private static final int MAX_DROWNED_NEAR_PLAYER = 16;
-    private static final int MAX_FISH_NEAR_PLAYER = 24;
+    private static final int SPAWN_INTERVAL_TICKS = 100;
+    private static final int FISH_SPAWN_INTERVAL_TICKS = 100;
+    private static final int MAX_DROWNED_NEAR_PLAYER = 10;
+    private static final int MAX_FISH_NEAR_PLAYER = 14;
     private static final int MAX_GUARDIANS_PER_MONUMENT = 12;
 
     @SuppressWarnings("unchecked")
@@ -68,9 +68,9 @@ public final class OceanSpawnHandler {
         for (EntityPlayer player : players) {
             int px = MathHelper.floor_double(player.posX);
             int pz = MathHelper.floor_double(player.posZ);
-            // Pick a candidate underwater position 24..56 blocks from the player.
+            // Pick a candidate underwater position 24..38 blocks from the player so drowned don't immediately despawn.
             double angle = rand.nextDouble() * Math.PI * 2.0D;
-            double dist = 24.0D + rand.nextDouble() * 32.0D;
+            double dist = 24.0D + rand.nextDouble() * 14.0D;
             int sx = px + MathHelper.floor_double(Math.cos(angle) * dist);
             int sz = pz + MathHelper.floor_double(Math.sin(angle) * dist);
             if (!world.blockExists(sx, 48, sz)) continue;
@@ -80,7 +80,7 @@ public final class OceanSpawnHandler {
             boolean isOcean = AquaBiomes.isOcean(biome);
             if (!isOcean && !isRiver) continue;
 
-            AxisAlignedBB capBox = player.boundingBox.expand(64.0D, 32.0D, 64.0D);
+            AxisAlignedBB capBox = player.boundingBox.expand(80.0D, 32.0D, 80.0D);
             if (world.getEntitiesWithinAABB(EntityDrowned.class, capBox)
                 .size() >= MAX_DROWNED_NEAR_PLAYER) {
                 continue;
@@ -174,7 +174,9 @@ public final class OceanSpawnHandler {
             // Try up to 3 samples per player so narrow rivers and deep ocean columns are found reliably.
             for (int attempt = 0; attempt < 3; attempt++) {
                 double angle = rand.nextDouble() * Math.PI * 2.0D;
-                double dist = 16.0D + rand.nextDouble() * 32.0D;
+                // Spawn fish within 14..30 blocks (inside 1.7.10's 32-block no-despawn radius) to prevent spawn/despawn
+                // churn.
+                double dist = 14.0D + rand.nextDouble() * 16.0D;
                 int sx = px + MathHelper.floor_double(Math.cos(angle) * dist);
                 int sz = pz + MathHelper.floor_double(Math.sin(angle) * dist);
                 if (!world.blockExists(sx, Math.max(8, seaLevel - 8), sz)) continue;
@@ -186,7 +188,7 @@ public final class OceanSpawnHandler {
 
                 if (!checkedCap) {
                     checkedCap = true;
-                    AxisAlignedBB capBox = player.boundingBox.expand(64.0D, 32.0D, 64.0D);
+                    AxisAlignedBB capBox = player.boundingBox.expand(80.0D, 32.0D, 80.0D);
                     if (world.getEntitiesWithinAABB(EntityAquaFish.class, capBox)
                         .size() >= MAX_FISH_NEAR_PLAYER) {
                         break;

@@ -108,6 +108,10 @@ public class ConfigHandler {
         @Config.Name("Generate Underwater Magma")
         @Config.Comment("Generate 26.4-style underwater magma clusters and downward bubble columns in deep oceans and underwater caves.")
         public boolean generateUnderwaterMagma = true;
+
+        @Config.Name("Debug Logging")
+        @Config.Comment("Enable verbose diagnostic logging (off by default).")
+        public boolean debugLogging = false;
     }
 
     public static class FluidlogConfig {

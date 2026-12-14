@@ -8,6 +8,7 @@ public final class AquaRenderTypes {
     public static int seaPickle = 1001;
     public static int bubbleColumn = 1002;
     public static int conduit = 1003;
+    public static int coralFan = 1004;
 
     private AquaRenderTypes() {}
 }

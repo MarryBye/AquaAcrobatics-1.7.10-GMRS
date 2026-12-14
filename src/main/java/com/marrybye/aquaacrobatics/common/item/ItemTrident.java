@@ -120,7 +120,7 @@ public class ItemTrident extends Item {
             2.5F,
             1.0F);
         world.spawnEntityInWorld(trident);
-        world.playSoundAtEntity(player, "random.bow", 1.0F, 1.0F / (itemRand.nextFloat() * 0.4F + 1.2F));
+        world.playSoundAtEntity(player, "aquaacrobatics:item.trident.throw", 1.0F, 1.0F);
         if (!player.capabilities.isCreativeMode) {
             stack.stackSize--;
             if (stack.stackSize <= 0) player.setCurrentItemOrArmor(0, null);
@@ -152,8 +152,9 @@ public class ItemTrident extends Item {
             resizeable.startSpinAttack(20);
         }
         if (!world.isRemote) {
-            world.playSoundAtEntity(player, "liquid.splash", 1.0F, 0.85F + level * 0.1F);
-            world.playSoundAtEntity(player, "random.bow", 0.8F, 0.65F);
+            String riptideSound = level >= 3 ? "aquaacrobatics:item.trident.riptide_3"
+                : (level == 2 ? "aquaacrobatics:item.trident.riptide_2" : "aquaacrobatics:item.trident.riptide_1");
+            world.playSoundAtEntity(player, riptideSound, 1.0F, 1.0F);
 
             // Initial melee burst around launch point; ongoing spin collisions are handled in EntityPlayerMixin.
             AxisAlignedBB area = player.boundingBox.expand(2.0D, 2.0D, 2.0D);

@@ -94,29 +94,35 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
     }
 
     @Override
+    public int getTalkInterval() {
+        return 160;
+    }
+
+    @Override
     protected String getLivingSound() {
-        return isInWater() ? "mob.wither.idle" : "mob.silverfish.say";
+        if (isElder()) {
+            return isInWater() ? "aquaacrobatics:entity.elder_guardian.ambient"
+                : "aquaacrobatics:entity.elder_guardian.ambient_land";
+        }
+        return isInWater() ? "aquaacrobatics:entity.guardian.ambient" : "aquaacrobatics:entity.guardian.ambient_land";
     }
 
     @Override
     protected String getHurtSound() {
-        return "mob.irongolem.hit";
+        if (isElder()) {
+            return isInWater() ? "aquaacrobatics:entity.elder_guardian.hurt"
+                : "aquaacrobatics:entity.elder_guardian.hurt_land";
+        }
+        return isInWater() ? "aquaacrobatics:entity.guardian.hurt" : "aquaacrobatics:entity.guardian.hurt_land";
     }
 
     @Override
     protected String getDeathSound() {
-        return "mob.blaze.death";
-    }
-
-    @Override
-    protected float getSoundPitch() {
-        return isElder() ? 0.55F + (this.rand.nextFloat() - this.rand.nextFloat()) * 0.1F
-            : 0.9F + (this.rand.nextFloat() - this.rand.nextFloat()) * 0.15F;
-    }
-
-    @Override
-    protected float getSoundVolume() {
-        return isElder() ? 1.0F : 0.7F;
+        if (isElder()) {
+            return isInWater() ? "aquaacrobatics:entity.elder_guardian.death"
+                : "aquaacrobatics:entity.elder_guardian.death_land";
+        }
+        return isInWater() ? "aquaacrobatics:entity.guardian.death" : "aquaacrobatics:entity.guardian.death_land";
     }
 
     @Override
@@ -315,7 +321,10 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
                 this.onGround = false;
                 this.isAirBorne = true;
                 if (!this.worldObj.isRemote) {
-                    playSound("liquid.splash", 0.45F, 1.0F);
+                    playSound(
+                        isElder() ? "aquaacrobatics:entity.elder_guardian.flop" : "aquaacrobatics:entity.guardian.flop",
+                        1.0F,
+                        1.0F);
                 }
             }
 
@@ -524,7 +533,7 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
             if (existing == null || existing.getAmplifier() < ELDER_EFFECT_AMPLIFIER || existing.getDuration() < 1200) {
                 player.addPotionEffect(
                     new PotionEffect(Potion.digSlowdown.id, ELDER_EFFECT_DURATION, ELDER_EFFECT_AMPLIFIER));
-                this.worldObj.playSoundAtEntity(player, "mob.wither.spawn", 0.5F, 0.65F);
+                this.worldObj.playSoundAtEntity(player, "aquaacrobatics:entity.elder_guardian.curse", 1.0F, 1.0F);
             }
         }
     }
@@ -734,10 +743,11 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
             int duration = this.guardian.getAttackDuration();
             if (this.attackTime == 0) {
                 this.guardian.setActiveAttackTarget(target.getEntityId());
-                this.guardian.playSound("portal.portal", 0.35F, 0.85F);
+                this.guardian.playSound("aquaacrobatics:entity.guardian.attack", 0.25F, 0.7F);
             } else if (this.attackTime > 0 && this.attackTime < duration && (this.attackTime % 15) == 0) {
                 float progress = (float) this.attackTime / (float) duration;
-                this.guardian.playSound("portal.portal", 0.3F, 0.8F + progress * 0.9F);
+                this.guardian
+                    .playSound("aquaacrobatics:entity.guardian.attack", progress * progress, 0.7F + 0.5F * progress);
             } else if (this.attackTime >= duration) {
                 float magicDamage = 1.0F;
                 if (this.guardian.worldObj.difficultySetting == EnumDifficulty.HARD) {
@@ -748,7 +758,6 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
                 }
                 float baseDamage = (float) this.guardian.getEntityAttribute(SharedMonsterAttributes.attackDamage)
                     .getAttributeValue();
-                this.guardian.playSound("mob.wither.shoot", 0.65F, this.guardian.isElder() ? 0.65F : 1.15F);
                 target.attackEntityFrom(DamageSource.causeMobDamage(this.guardian), baseDamage);
                 target.hurtResistantTime = 0;
                 target

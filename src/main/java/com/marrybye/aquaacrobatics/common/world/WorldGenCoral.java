@@ -4,7 +4,9 @@ import java.util.Random;
 
 import net.minecraft.block.Block;
 import net.minecraft.world.World;
+import net.minecraftforge.common.util.ForgeDirection;
 
+import com.marrybye.aquaacrobatics.common.block.BlockCoralWallFan;
 import com.marrybye.aquaacrobatics.common.block.ModBlocks;
 
 /**
@@ -15,6 +17,9 @@ public final class WorldGenCoral {
 
     private static final int[] DX = { 0, 1, 0, -1 }; // N, E, S, W
     private static final int[] DZ = { -1, 0, 1, 0 };
+    /** Direction each side wall fan faces outward from the coral block, matching {@link #DX}/{@link #DZ}. */
+    private static final ForgeDirection[] FAN_FACING = { ForgeDirection.NORTH, ForgeDirection.EAST,
+        ForgeDirection.SOUTH, ForgeDirection.WEST };
 
     private WorldGenCoral() {}
 
@@ -211,7 +216,8 @@ public final class WorldGenCoral {
         if (current == null) return false;
         if (!AquaBiomes.isOcean(world.getBiomeGenForCoords(x, z))) return false;
         boolean canReplace = OceanBlockPlacer.isWaterLoaded(world, x, y, z) || current == ModBlocks.coralPlant
-            || current == ModBlocks.coralFan;
+            || current == ModBlocks.coralFan
+            || current instanceof BlockCoralWallFan;
         if (!canReplace || !OceanBlockPlacer.isWaterLoaded(world, x, y + 1, z)) {
             return false;
         }
@@ -237,7 +243,8 @@ public final class WorldGenCoral {
                 int sz = z + DZ[dir];
                 if (OceanBlockPlacer.isWaterLoaded(world, sx, y, sz)
                     && AquaBiomes.isOcean(world.getBiomeGenForCoords(sx, sz))) {
-                    OceanBlockPlacer.setBlockFast(world, sx, y, sz, ModBlocks.coralFan, random.nextInt(5));
+                    OceanBlockPlacer
+                        .setBlockFast(world, sx, y, sz, ModBlocks.coralWallFan(FAN_FACING[dir]), random.nextInt(5));
                 }
             }
         }

@@ -520,13 +520,28 @@ public final class FluidlogManager {
 
     public static boolean isAnyWaterloggedInAABB(World world, AxisAlignedBB box) {
         if (!enabled()) return false;
+        FluidlogData data = getData(world);
+        if (data.isEmpty()) return false;
         int minX = (int) Math.floor(box.minX);
         int maxX = (int) Math.floor(box.maxX);
         int minY = (int) Math.floor(box.minY);
         int maxY = (int) Math.floor(box.maxY);
         int minZ = (int) Math.floor(box.minZ);
         int maxZ = (int) Math.floor(box.maxZ);
-        FluidlogData data = getData(world);
+        int minCx = minX >> 4;
+        int maxCx = maxX >> 4;
+        int minCz = minZ >> 4;
+        int maxCz = maxZ >> 4;
+        boolean anyChunk = false;
+        for (int cx = minCx; cx <= maxCx && !anyChunk; cx++) {
+            for (int cz = minCz; cz <= maxCz; cz++) {
+                if (data.hasChunk(cx, cz)) {
+                    anyChunk = true;
+                    break;
+                }
+            }
+        }
+        if (!anyChunk) return false;
         for (int x = minX; x <= maxX; x++) {
             for (int y = minY; y <= maxY; y++) {
                 for (int z = minZ; z <= maxZ; z++) {

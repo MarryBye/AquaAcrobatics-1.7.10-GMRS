@@ -69,7 +69,10 @@ public class BlockSponge extends Block {
                 }
             }
         }
-        if (absorbed > 0) world.setBlockMetadataWithNotify(x, y, z, WET, 2);
+        if (absorbed > 0) {
+            world.setBlockMetadataWithNotify(x, y, z, WET, 2);
+            world.playSoundEffect(x + 0.5D, y + 0.5D, z + 0.5D, "aquaacrobatics:block.sponge.absorb", 1.0F, 1.0F);
+        }
     }
 
     @SuppressWarnings({ "unchecked", "rawtypes" })

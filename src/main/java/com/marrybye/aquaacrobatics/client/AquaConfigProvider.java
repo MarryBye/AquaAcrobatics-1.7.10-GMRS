@@ -365,6 +365,13 @@ public class AquaConfigProvider implements ConfigScreenProvider {
             () -> ConfigHandler.integrationConfig.efrIntegration,
             value -> ConfigHandler.integrationConfig.efrIntegration = value,
             true);
+        builder.bool(
+            integration,
+            "config.aquaacrobatics.debugLogging",
+            "config.aquaacrobatics.debugLogging.tooltip",
+            () -> ConfigHandler.oceanConfig.debugLogging,
+            value -> ConfigHandler.oceanConfig.debugLogging = value,
+            false);
 
         builder.onSave(() -> {
             ConfigurationManager.save(ConfigHandler.class);

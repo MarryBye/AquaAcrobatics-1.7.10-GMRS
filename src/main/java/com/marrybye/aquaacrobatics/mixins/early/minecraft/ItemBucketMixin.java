@@ -68,7 +68,7 @@ public abstract class ItemBucketMixin {
             // only received a thin layer of flow.
             if (!world.isRemote) {
                 FluidlogManager.setWaterLevel(world, x, y, z, 0);
-                world.playSoundEffect(x + 0.5D, y + 0.5D, z + 0.5D, "liquid.water", 1.0F, 1.0F);
+                world.playSoundEffect(x + 0.5D, y + 0.5D, z + 0.5D, "aquaacrobatics:item.bucket.empty", 1.0F, 1.0F);
             }
 
             if (player.capabilities.isCreativeMode) {
@@ -96,7 +96,7 @@ public abstract class ItemBucketMixin {
 
         if (!world.isRemote) {
             FluidlogManager.setWaterLevel(world, x, y, z, -1);
-            world.playSoundEffect(x + 0.5D, y + 0.5D, z + 0.5D, "liquid.water", 1.0F, 1.0F);
+            world.playSoundEffect(x + 0.5D, y + 0.5D, z + 0.5D, "aquaacrobatics:item.bucket.fill", 1.0F, 1.0F);
         }
 
         if (player.capabilities.isCreativeMode) {

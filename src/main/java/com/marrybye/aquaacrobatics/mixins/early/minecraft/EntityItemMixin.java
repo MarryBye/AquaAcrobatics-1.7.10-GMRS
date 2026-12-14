@@ -5,6 +5,7 @@ import net.minecraft.block.BlockLiquid;
 import net.minecraft.block.material.Material;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityItem;
+import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,7 +15,6 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
 import com.marrybye.aquaacrobatics.integration.IntegrationManager;
 import com.marrybye.aquaacrobatics.integration.ae2.AE2Integration;
-import com.marrybye.aquaacrobatics.util.BlockPos;
 
 /**
  * Allows items to float like post-1.13.
@@ -51,11 +51,13 @@ public abstract class EntityItemMixin extends Entity {
             return -0.03999999910593033D; // normal gravity
         }
         double eyePosition = this.posY + (double) this.getEyeHeight();
-        BlockPos eyeBlockPos = new BlockPos(this.posX, eyePosition, this.posZ);
-        Block state = this.worldObj.getBlock(eyeBlockPos.getX(), eyeBlockPos.getY(), eyeBlockPos.getZ());
-        int metadata = this.worldObj.getBlockMetadata(eyeBlockPos.getX(), eyeBlockPos.getY(), eyeBlockPos.getZ());
+        int bx = MathHelper.floor_double(this.posX);
+        int by = MathHelper.floor_double(eyePosition);
+        int bz = MathHelper.floor_double(this.posZ);
+        Block state = this.worldObj.getBlock(bx, by, bz);
         if (state.getMaterial() == Material.water && state instanceof BlockLiquid) {
-            float thresholdHeight = eyeBlockPos.getY() + getBlockLiquidHeight(state, metadata) + (1f / 9f);
+            int metadata = this.worldObj.getBlockMetadata(bx, by, bz);
+            float thresholdHeight = by + getBlockLiquidHeight(state, metadata) + (1f / 9f);
             if (eyePosition < thresholdHeight) {
                 applyFloatMotion();
                 return 0.03999999910593033D;

@@ -19,6 +19,7 @@ import net.minecraft.world.biome.BiomeGenBase;
 
 import com.marrybye.aquaacrobatics.common.item.ModItems;
 import com.marrybye.aquaacrobatics.common.world.AquaBiomes;
+import com.marrybye.aquaacrobatics.common.world.OceanBlockPlacer;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
 
 public class EntityAquaFish extends EntityWaterMob {
@@ -127,7 +128,7 @@ public class EntityAquaFish extends EntityWaterMob {
         if (ConfigHandler.oceanConfig != null && !ConfigHandler.oceanConfig.spawnFish) return false;
         if (worldObj.getEntitiesWithinAABB(EntityAquaFish.class, boundingBox.expand(16.0D, 16.0D, 16.0D))
             .size() >= 4) return false;
-        if (y >= 63) return false;
+        if (y >= OceanBlockPlacer.seaLevel(worldObj) - 1) return false;
         boolean canSpawn = worldObj.getBlock(x, y, z)
             .getMaterial() == Material.water
             && worldObj.getBlock(x, y + 1, z)
@@ -191,8 +192,17 @@ public class EntityAquaFish extends EntityWaterMob {
         if (isInWater()) {
             if (ticksExisted % 50 == 0 || swimX == 0.0D && swimY == 0.0D && swimZ == 0.0D) {
                 swimX = rand.nextDouble() * 2.0D - 1.0D;
-                swimY = (rand.nextDouble() - 0.5D) * 0.5D;
+                swimY = (rand.nextDouble() - 0.5D) * 0.4D;
                 swimZ = rand.nextDouble() * 2.0D - 1.0D;
+            }
+            // Keep fish strictly below the water surface so they never breach, beach on shores, or spam splash sounds.
+            int fx = MathHelper.floor_double(posX);
+            int fyAbove = MathHelper.floor_double(posY + height + 0.35D);
+            int fz = MathHelper.floor_double(posZ);
+            if (worldObj.getBlock(fx, fyAbove, fz)
+                .getMaterial() != Material.water) {
+                if (swimY > -0.15D) swimY = -0.25D;
+                if (motionY > -0.02D) motionY = -0.02D;
             }
             motionX += swimX * 0.004D;
             motionY += swimY * 0.002D;
@@ -211,8 +221,98 @@ public class EntityAquaFish extends EntityWaterMob {
                 rotationYawHead = targetYaw;
             }
         } else if (!worldObj.isRemote) {
-            motionY -= 0.04D;
+            if (this.onGround && this.isCollidedVertically) {
+                this.motionY += 0.4D;
+                this.motionX += (this.rand.nextFloat() * 2.0F - 1.0F) * 0.05F;
+                this.motionZ += (this.rand.nextFloat() * 2.0F - 1.0F) * 0.05F;
+                this.onGround = false;
+                this.isAirBorne = true;
+                playSound(getFlopSound(), 1.0F, 1.0F);
+            } else {
+                motionY -= 0.04D;
+            }
         }
+    }
+
+    @Override
+    protected String getLivingSound() {
+        return null;
+    }
+
+    @Override
+    protected String getHurtSound() {
+        switch (getType()) {
+            case TYPE_SALMON:
+                return "aquaacrobatics:entity.salmon.hurt";
+            case TYPE_TROPICAL:
+                return "aquaacrobatics:entity.tropical_fish.hurt";
+            case TYPE_PUFFERFISH:
+                return "aquaacrobatics:entity.puffer_fish.hurt";
+            case TYPE_COD:
+            default:
+                return "aquaacrobatics:entity.cod.hurt";
+        }
+    }
+
+    @Override
+    protected String getDeathSound() {
+        switch (getType()) {
+            case TYPE_SALMON:
+                return "aquaacrobatics:entity.salmon.death";
+            case TYPE_TROPICAL:
+                return "aquaacrobatics:entity.tropical_fish.death";
+            case TYPE_PUFFERFISH:
+                return "aquaacrobatics:entity.puffer_fish.death";
+            case TYPE_COD:
+            default:
+                return "aquaacrobatics:entity.cod.death";
+        }
+    }
+
+    private String getFlopSound() {
+        switch (getType()) {
+            case TYPE_SALMON:
+                return "aquaacrobatics:entity.salmon.flop";
+            case TYPE_TROPICAL:
+                return "aquaacrobatics:entity.tropical_fish.flop";
+            case TYPE_PUFFERFISH:
+                return "aquaacrobatics:entity.puffer_fish.flop";
+            case TYPE_COD:
+            default:
+                return "aquaacrobatics:entity.cod.flop";
+        }
+    }
+
+    @Override
+    protected String getSwimSound() {
+        return "aquaacrobatics:entity.fish.swim";
+    }
+
+    @Override
+    public void moveEntityWithHeading(float strafe, float forward) {
+        if (isInWater()) {
+            // Smooth underwater glide without vanilla's isCollidedHorizontally motionY = 0.3D shore-launch jump.
+            moveEntity(motionX, motionY, motionZ);
+            motionX *= 0.9D;
+            motionY *= 0.9D;
+            motionZ *= 0.9D;
+        } else {
+            super.moveEntityWithHeading(strafe, forward);
+        }
+    }
+
+    @Override
+    protected void func_145780_a(int x, int y, int z, net.minecraft.block.Block block) {
+        // Fish do not produce footstep sounds.
+    }
+
+    @Override
+    public void playSound(String name, float volume, float pitch) {
+        // Suppress vanilla's loud swim/splash loop sounds for fish (pufferfish puff/sting sounds still play).
+        if ("game.neutral.swim".equals(name) || "game.neutral.swim.splash".equals(name)) {
+            return;
+        }
+        super.playSound(name, volume, pitch);
     }
 
     /** Matches Minecraft 26.4 Pufferfish puff/deflate state machine and sting damage. */
@@ -225,10 +325,10 @@ public class EntityAquaFish extends EntityWaterMob {
             inflateCounter++;
             deflateTimer = 0;
             if (getPuffState() == PUFF_SMALL) {
-                playSound("mob.slime.big", 0.6F, 1.4F);
+                playSound("aquaacrobatics:entity.puffer_fish.blow_up", 1.0F, getSoundPitch());
                 setPuffState(PUFF_MID);
             } else if (inflateCounter > 40 && getPuffState() == PUFF_MID) {
-                playSound("mob.slime.big", 0.7F, 1.2F);
+                playSound("aquaacrobatics:entity.puffer_fish.blow_up", 1.0F, getSoundPitch());
                 setPuffState(PUFF_FULL);
             }
         } else {
@@ -236,10 +336,10 @@ public class EntityAquaFish extends EntityWaterMob {
             if (getPuffState() != PUFF_SMALL) {
                 deflateTimer++;
                 if (deflateTimer > 60 && getPuffState() == PUFF_FULL) {
-                    playSound("mob.slime.small", 0.6F, 0.8F);
+                    playSound("aquaacrobatics:entity.puffer_fish.blow_out", 1.0F, getSoundPitch());
                     setPuffState(PUFF_MID);
                 } else if (deflateTimer > 100 && getPuffState() == PUFF_MID) {
-                    playSound("mob.slime.small", 0.5F, 0.7F);
+                    playSound("aquaacrobatics:entity.puffer_fish.blow_out", 1.0F, getSoundPitch());
                     setPuffState(PUFF_SMALL);
                 }
             }
@@ -273,7 +373,7 @@ public class EntityAquaFish extends EntityWaterMob {
     private void sting(EntityLivingBase target, int puffState) {
         if (target.attackEntityFrom(DamageSource.causeMobDamage(this), 1.0F + puffState)) {
             target.addPotionEffect(new PotionEffect(Potion.poison.id, 60 * puffState, 0));
-            playSound("mob.spider.step", 0.7F, 1.5F);
+            playSound("aquaacrobatics:entity.puffer_fish.sting", 1.0F, 1.0F);
         }
     }
 
@@ -303,7 +403,7 @@ public class EntityAquaFish extends EntityWaterMob {
             deflateTimer = 0;
             inflateCounter = 45;
             if (getPuffState() != PUFF_FULL) {
-                playSound("mob.slime.big", 0.7F, 1.2F);
+                playSound("aquaacrobatics:entity.puffer_fish.blow_up", 1.0F, getSoundPitch());
                 setPuffState(PUFF_FULL);
             }
         }

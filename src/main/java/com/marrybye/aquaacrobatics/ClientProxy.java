@@ -73,12 +73,16 @@ public class ClientProxy extends CommonProxy {
             .getNextAvailableRenderId();
         com.marrybye.aquaacrobatics.common.block.AquaRenderTypes.conduit = cpw.mods.fml.client.registry.RenderingRegistry
             .getNextAvailableRenderId();
+        com.marrybye.aquaacrobatics.common.block.AquaRenderTypes.coralFan = cpw.mods.fml.client.registry.RenderingRegistry
+            .getNextAvailableRenderId();
         cpw.mods.fml.client.registry.RenderingRegistry
             .registerBlockHandler(new com.marrybye.aquaacrobatics.client.render.RenderSeaPickle());
         cpw.mods.fml.client.registry.RenderingRegistry
             .registerBlockHandler(new com.marrybye.aquaacrobatics.client.render.RenderBubbleColumn());
         cpw.mods.fml.client.registry.RenderingRegistry
             .registerBlockHandler(new com.marrybye.aquaacrobatics.client.render.RenderConduitBlock());
+        cpw.mods.fml.client.registry.RenderingRegistry
+            .registerBlockHandler(new com.marrybye.aquaacrobatics.client.render.RenderCoralFan());
         cpw.mods.fml.client.registry.ClientRegistry.bindTileEntitySpecialRenderer(
             com.marrybye.aquaacrobatics.common.block.TileEntityConduit.class,
             new com.marrybye.aquaacrobatics.client.render.RenderConduit());

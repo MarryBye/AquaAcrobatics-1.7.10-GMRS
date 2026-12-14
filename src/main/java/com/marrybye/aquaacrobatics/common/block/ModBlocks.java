@@ -1,8 +1,11 @@
 package com.marrybye.aquaacrobatics.common.block;
 
 import net.minecraft.block.Block;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import com.marrybye.aquaacrobatics.common.AquaCreativeTab;
+import com.marrybye.aquaacrobatics.common.item.ItemBlockCoral;
+import com.marrybye.aquaacrobatics.common.item.ItemBlockCoralFan;
 import com.marrybye.aquaacrobatics.common.item.ItemBlockMetadata;
 
 import cpw.mods.fml.common.registry.GameRegistry;
@@ -12,6 +15,10 @@ public final class ModBlocks {
     public static Block coralBlock;
     public static Block coralPlant;
     public static Block coralFan;
+    public static Block coralWallFanNorth;
+    public static Block coralWallFanSouth;
+    public static Block coralWallFanWest;
+    public static Block coralWallFanEast;
     public static Block kelp;
     public static Block seagrass;
     public static Block seaPickle;
@@ -25,18 +32,42 @@ public final class ModBlocks {
 
     private ModBlocks() {}
 
+    public static Block coralWallFan(ForgeDirection facing) {
+        switch (facing) {
+            case NORTH:
+                return coralWallFanNorth;
+            case SOUTH:
+                return coralWallFanSouth;
+            case WEST:
+                return coralWallFanWest;
+            case EAST:
+                return coralWallFanEast;
+            default:
+                return null;
+        }
+    }
+
     public static void init() {
         coralBlock = new BlockCoral().setBlockName("coral_block")
             .setCreativeTab(AquaCreativeTab.INSTANCE);
-        GameRegistry.registerBlock(coralBlock, ItemBlockMetadata.class, "coral_block");
+        GameRegistry.registerBlock(coralBlock, ItemBlockCoral.class, "coral_block");
 
         coralPlant = new BlockCoralPlant().setBlockName("coral_plant")
             .setCreativeTab(AquaCreativeTab.INSTANCE);
-        GameRegistry.registerBlock(coralPlant, ItemBlockMetadata.class, "coral_plant");
+        GameRegistry.registerBlock(coralPlant, ItemBlockCoral.class, "coral_plant");
 
         coralFan = new BlockCoralFan().setBlockName("coral_fan")
             .setCreativeTab(AquaCreativeTab.INSTANCE);
-        GameRegistry.registerBlock(coralFan, ItemBlockMetadata.class, "coral_fan");
+        GameRegistry.registerBlock(coralFan, ItemBlockCoralFan.class, "coral_fan");
+
+        coralWallFanNorth = new BlockCoralWallFan(ForgeDirection.NORTH).setBlockName("coral_fan");
+        GameRegistry.registerBlock(coralWallFanNorth, null, "coral_wall_fan_north");
+        coralWallFanSouth = new BlockCoralWallFan(ForgeDirection.SOUTH).setBlockName("coral_fan");
+        GameRegistry.registerBlock(coralWallFanSouth, null, "coral_wall_fan_south");
+        coralWallFanWest = new BlockCoralWallFan(ForgeDirection.WEST).setBlockName("coral_fan");
+        GameRegistry.registerBlock(coralWallFanWest, null, "coral_wall_fan_west");
+        coralWallFanEast = new BlockCoralWallFan(ForgeDirection.EAST).setBlockName("coral_fan");
+        GameRegistry.registerBlock(coralWallFanEast, null, "coral_wall_fan_east");
 
         kelp = new BlockKelp().setBlockName("kelp");
         GameRegistry.registerBlock(kelp, com.marrybye.aquaacrobatics.common.item.ItemKelp.class, "kelp");

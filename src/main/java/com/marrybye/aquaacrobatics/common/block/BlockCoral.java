@@ -7,6 +7,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.creativetab.CreativeTabs;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.IIcon;
@@ -23,6 +24,10 @@ import cpw.mods.fml.relauncher.SideOnly;
 public class BlockCoral extends Block {
 
     public static final int COLOURS = 5;
+    public static final int VARIANTS = COLOURS * 2;
+    public static final String[] COLOUR_NAMES = { "tube", "brain", "bubble", "fire", "horn" };
+    public static final String[] VARIANT_NAMES = { "tube", "brain", "bubble", "fire", "horn", "dead_tube", "dead_brain",
+        "dead_bubble", "dead_fire", "dead_horn" };
 
     @SideOnly(Side.CLIENT)
     private IIcon[] icons;
@@ -35,43 +40,63 @@ public class BlockCoral extends Block {
         setTickRandomly(true);
     }
 
+    public static String variantName(int meta) {
+        int safe = meta & 15;
+        if (safe >= VARIANTS) safe = 0;
+        return VARIANT_NAMES[safe];
+    }
+
     @Override
     public int damageDropped(int meta) {
-        return meta >= COLOURS ? meta - COLOURS : meta;
+        int safe = meta & 15;
+        // Matches Minecraft 26.4: living coral blocks drop their dead variant unless mined with Silk Touch.
+        return safe < COLOURS ? safe + COLOURS : safe;
+    }
+
+    @Override
+    public boolean canSilkHarvest(World world, EntityPlayer player, int x, int y, int z, int metadata) {
+        return true;
+    }
+
+    @Override
+    protected ItemStack createStackedBlock(int meta) {
+        return new ItemStack(this, 1, meta & 15);
     }
 
     @Override
     public int getDamageValue(World world, int x, int y, int z) {
-        return world.getBlockMetadata(x, y, z) >= COLOURS ? world.getBlockMetadata(x, y, z) - COLOURS
-            : world.getBlockMetadata(x, y, z);
+        return world.getBlockMetadata(x, y, z) & 15;
     }
 
     @Override
     public void updateTick(World world, int x, int y, int z, Random random) {
-        int meta = world.getBlockMetadata(x, y, z);
-        if (meta < COLOURS && !WaterHelper.isTouchingWater(world, x, y, z)) {
+        if (world.isRemote) return;
+        int meta = world.getBlockMetadata(x, y, z) & 15;
+        if (meta < COLOURS && !WaterHelper.isTouchingRealWater(world, x, y, z)) {
             world.setBlockMetadataWithNotify(x, y, z, meta + COLOURS, 2);
         }
     }
 
     @Override
     public void onBlockAdded(World world, int x, int y, int z) {
-        // The random tick is enough to turn coral dead when the water is removed. Scheduling a block update for
-        // every coral block of a generated reef caused a large update queue and generation stutter.
+        if (!world.isRemote && (world.getBlockMetadata(x, y, z) & 15) < COLOURS
+            && !WaterHelper.isTouchingRealWater(world, x, y, z)) {
+            world.scheduleBlockUpdate(x, y, z, this, 60 + world.rand.nextInt(40));
+        }
     }
 
     @Override
     public void onNeighborBlockChange(World world, int x, int y, int z, Block neighbour) {
-        if (!world.isRemote && world.getBlockMetadata(x, y, z) < COLOURS
-            && !WaterHelper.isTouchingWater(world, x, y, z)) {
-            world.scheduleBlockUpdate(x, y, z, this, 40 + world.rand.nextInt(40));
+        if (!world.isRemote && (world.getBlockMetadata(x, y, z) & 15) < COLOURS
+            && !WaterHelper.isTouchingRealWater(world, x, y, z)) {
+            world.scheduleBlockUpdate(x, y, z, this, 60 + world.rand.nextInt(40));
         }
     }
 
     @SuppressWarnings({ "unchecked", "rawtypes" })
     @Override
     public void getSubBlocks(Item item, CreativeTabs tab, List list) {
-        for (int meta = 0; meta < COLOURS; meta++) {
+        for (int meta = 0; meta < VARIANTS; meta++) {
             list.add(new ItemStack(item, 1, meta));
         }
     }
@@ -79,11 +104,10 @@ public class BlockCoral extends Block {
     @SideOnly(Side.CLIENT)
     @Override
     public void registerBlockIcons(IIconRegister register) {
-        String[] names = { "tube", "brain", "bubble", "fire", "horn" };
-        icons = new IIcon[COLOURS * 2];
+        icons = new IIcon[VARIANTS];
         for (int i = 0; i < COLOURS; i++) {
-            icons[i] = register.registerIcon("aquaacrobatics:" + names[i] + "_coral_block");
-            icons[i + COLOURS] = register.registerIcon("aquaacrobatics:dead_" + names[i] + "_coral_block");
+            icons[i] = register.registerIcon("aquaacrobatics:" + COLOUR_NAMES[i] + "_coral_block");
+            icons[i + COLOURS] = register.registerIcon("aquaacrobatics:dead_" + COLOUR_NAMES[i] + "_coral_block");
         }
     }
 
