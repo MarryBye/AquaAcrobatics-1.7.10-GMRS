@@ -28,6 +28,7 @@ import net.minecraft.world.biome.BiomeGenBase;
 import com.marrybye.aquaacrobatics.common.block.ModBlocks;
 import com.marrybye.aquaacrobatics.common.item.ModItems;
 import com.marrybye.aquaacrobatics.common.world.AquaBiomes;
+import com.marrybye.aquaacrobatics.common.world.OceanBlockPlacer;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
 
 /**
@@ -305,27 +306,22 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
         if (this.isEntityAlive()) {
             if (this.worldObj.isRemote) {
                 updateClientAnimations();
-            } else {
-                updateServerMovement();
-                if (elderFlag && (this.ticksExisted + getEntityId()) % ELDER_EFFECT_INTERVAL == 0) {
-                    applyElderMiningFatigue();
-                }
+            } else if (elderFlag && (this.ticksExisted + getEntityId()) % ELDER_EFFECT_INTERVAL == 0) {
+                applyElderMiningFatigue();
             }
 
             // Exact 26.4 flopping when out of water on land.
-            if (!isInWater() && this.onGround && this.isCollidedVertically) {
+            if (!this.worldObj.isRemote && !isInWater() && this.onGround && this.isCollidedVertically) {
                 this.motionY += 0.4D;
                 this.motionX += (this.rand.nextFloat() * 2.0F - 1.0F) * 0.4F;
                 this.motionZ += (this.rand.nextFloat() * 2.0F - 1.0F) * 0.4F;
                 this.rotationYaw = this.rand.nextFloat() * 360.0F;
                 this.onGround = false;
                 this.isAirBorne = true;
-                if (!this.worldObj.isRemote) {
-                    playSound(
-                        isElder() ? "aquaacrobatics:entity.elder_guardian.flop" : "aquaacrobatics:entity.guardian.flop",
-                        1.0F,
-                        1.0F);
-                }
+                playSound(
+                    isElder() ? "aquaacrobatics:entity.elder_guardian.flop" : "aquaacrobatics:entity.guardian.flop",
+                    1.0F,
+                    1.0F);
             }
 
             if (hasActiveAttackTarget()) {
@@ -334,6 +330,13 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
         }
 
         super.onLivingUpdate();
+    }
+
+    @Override
+    protected void updateAITasks() {
+        super.updateAITasks();
+        // Run after vanilla EntityMoveHelper.onUpdateMoveHelper(), which otherwise resets moveForward to 0 every tick.
+        updateServerMovement();
     }
 
     private void updateClientAnimations() {
@@ -423,11 +426,9 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
      * Exact 26.4 {@code GuardianMoveControl}: steers smoothly in 3D underwater without surfacing.
      */
     private void updateServerMovement() {
-        if (!isInWater()) {
-            setMoving(false);
-            return;
-        }
-        if (!this.hasSwimTarget) {
+        if (!isInWater() || !this.hasSwimTarget) {
+            this.setAIMoveSpeed(0.0F);
+            this.moveForward = 0.0F;
             setMoving(false);
             return;
         }
@@ -436,14 +437,19 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
         double dy = this.swimTargetY - this.posY;
         double dz = this.swimTargetZ - this.posZ;
         double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (dist < 1.25D) {
+        double reachDist = Math.max(1.25D, this.width + 0.5D);
+        if (dist < reachDist) {
+            this.setAIMoveSpeed(0.0F);
+            this.moveForward = 0.0F;
             clearSwimTarget();
             return;
         }
 
-        dy /= dist;
+        double nx = dx / dist;
+        double ny = dy / dist;
+        double nz = dz / dist;
         float targetYaw = (float) (Math.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
-        this.rotationYaw = limitAngle(this.rotationYaw, targetYaw, 90.0F);
+        this.rotationYaw = limitAngle(this.rotationYaw, targetYaw, 30.0F);
         this.renderYawOffset = this.rotationYaw;
 
         float baseSpeed = (float) (this.swimSpeed
@@ -458,13 +464,13 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
         this.motionZ += wobble * sinYaw;
         double wobbleY = Math.sin((this.ticksExisted + getEntityId()) * 0.75D) * 0.05D;
         this.motionY += wobbleY * (sinYaw + cosYaw) * 0.25D;
-        this.motionY += (double) speed * dy * 0.1D;
+        this.motionY += (double) speed * ny * 0.1D;
 
-        // Forward thrust in facing direction (26.4 Guardian.travelInWater).
-        this.moveForward = speed * 2.0F;
-        double lookX = this.posX + dx / dist * 2.0D;
-        double lookY = this.posY + getEyeHeight() + dy;
-        double lookZ = this.posZ + dz / dist * 2.0D;
+        // Forward thrust in facing direction (26.4 Mob.setSpeed -> setZza + Guardian.travelInWater).
+        this.moveForward = speed;
+        double lookX = this.posX + nx * 2.0D;
+        double lookY = this.posY + getEyeHeight() + ny;
+        double lookZ = this.posZ + nz * 2.0D;
         getLookHelper().setLookPosition(lookX, lookY, lookZ, 10.0F, 40.0F);
         setMoving(true);
     }
@@ -481,7 +487,11 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
      */
     @Override
     public void moveEntityWithHeading(float strafe, float forward) {
-        if (!this.worldObj.isRemote && isInWater()) {
+        if (this.worldObj.isRemote) {
+            updateClientLimbSwing();
+            return;
+        }
+        if (isInWater()) {
             moveFlying(strafe, forward, 0.1F);
             moveEntity(this.motionX, this.motionY, this.motionZ);
             this.motionX *= 0.9D;
@@ -498,9 +508,20 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
                 .getMaterial() != Material.water && this.motionY > 0.0D) {
                 this.motionY = -0.02D;
             }
+            updateClientLimbSwing();
         } else {
             super.moveEntityWithHeading(strafe, forward);
         }
+    }
+
+    private void updateClientLimbSwing() {
+        this.prevLimbSwingAmount = this.limbSwingAmount;
+        double dx = this.posX - this.prevPosX;
+        double dz = this.posZ - this.prevPosZ;
+        float dist = MathHelper.sqrt_double(dx * dx + dz * dz) * 4.0F;
+        if (dist > 1.0F) dist = 1.0F;
+        this.limbSwingAmount += (dist - this.limbSwingAmount) * 0.4F;
+        this.limbSwing += this.limbSwingAmount;
     }
 
     @Override
@@ -771,7 +792,9 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
     private static final class EntityAIGuardianWander extends EntityAIBase {
 
         private final EntityGuardian guardian;
-        private int cooldown;
+        private int cooldown = 10;
+        private int swimTicks;
+        private int stuckTicks;
         private boolean forceTrigger;
 
         EntityAIGuardianWander(EntityGuardian guardian) {
@@ -795,37 +818,103 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
                 this.cooldown--;
                 return false;
             }
-            int chance = this.guardian.isElder() ? 120 : 80;
+            int chance = this.guardian.isElder() ? 60 : 40;
             if (this.guardian.rand.nextInt(chance) != 0) return false;
             return pickWaterPoint();
         }
 
         @Override
         public boolean continueExecuting() {
-            return this.guardian.isInWater() && !this.guardian.hasActiveAttackTarget() && this.guardian.hasSwimTarget;
+            return this.guardian.isInWater() && !this.guardian.hasActiveAttackTarget()
+                && this.guardian.hasSwimTarget
+                && this.swimTicks > 0
+                && this.stuckTicks < 16;
+        }
+
+        @Override
+        public void startExecuting() {
+            this.swimTicks = 120;
+            this.stuckTicks = 0;
+        }
+
+        @Override
+        public void updateTask() {
+            this.swimTicks--;
+            double dx = this.guardian.posX - this.guardian.prevPosX;
+            double dy = this.guardian.posY - this.guardian.prevPosY;
+            double dz = this.guardian.posZ - this.guardian.prevPosZ;
+            if (this.guardian.isCollidedHorizontally || (dx * dx + dy * dy + dz * dz) < 0.0004D) {
+                this.stuckTicks++;
+            } else if (this.stuckTicks > 0) {
+                this.stuckTicks--;
+            }
         }
 
         @Override
         public void resetTask() {
             this.guardian.clearSwimTarget();
-            this.cooldown = 30 + this.guardian.rand.nextInt(40);
+            this.cooldown = 20 + this.guardian.rand.nextInt(35);
+            this.swimTicks = 0;
+            this.stuckTicks = 0;
         }
 
         private boolean pickWaterPoint() {
-            for (int attempt = 0; attempt < 12; attempt++) {
-                int tx = MathHelper.floor_double(this.guardian.posX) + this.guardian.rand.nextInt(21) - 10;
-                int ty = MathHelper.floor_double(this.guardian.posY) + this.guardian.rand.nextInt(9) - 4;
-                int tz = MathHelper.floor_double(this.guardian.posZ) + this.guardian.rand.nextInt(21) - 10;
-                if (ty < 8 || ty > 58) continue;
+            int maxWaterY = OceanBlockPlacer.seaLevel(this.guardian.worldObj) - 2;
+            int gx = MathHelper.floor_double(this.guardian.posX);
+            int gy = MathHelper.floor_double(this.guardian.posY);
+            int gz = MathHelper.floor_double(this.guardian.posZ);
+            for (int attempt = 0; attempt < 14; attempt++) {
+                int tx = gx + this.guardian.rand.nextInt(21) - 10;
+                int ty = gy + this.guardian.rand.nextInt(9) - 4;
+                int tz = gz + this.guardian.rand.nextInt(21) - 10;
+                if (ty < 8 || ty > maxWaterY) continue;
+                if (!this.guardian.worldObj.blockExists(tx, ty, tz)) continue;
                 if (this.guardian.worldObj.getBlock(tx, ty, tz)
-                    .getMaterial() == Material.water
-                    && this.guardian.worldObj.getBlock(tx, ty + 1, tz)
-                        .getMaterial() == Material.water) {
-                    this.guardian.setSwimTarget(tx + 0.5D, ty + 0.5D, tz + 0.5D, 1.0D);
-                    return true;
+                    .getMaterial() != Material.water
+                    || this.guardian.worldObj.getBlock(tx, ty + 1, tz)
+                        .getMaterial() != Material.water) {
+                    continue;
                 }
+                double targetX = tx + 0.5D;
+                double targetY = ty + 0.5D;
+                double targetZ = tz + 0.5D;
+                if (!isClearWaterPath(targetX, targetY, targetZ)) {
+                    continue;
+                }
+                this.guardian.setSwimTarget(targetX, targetY, targetZ, 1.0D);
+                return true;
             }
             return false;
+        }
+
+        private boolean isClearWaterPath(double targetX, double targetY, double targetZ) {
+            double x0 = this.guardian.posX;
+            double y0 = this.guardian.posY + this.guardian.height * 0.5D;
+            double z0 = this.guardian.posZ;
+            double dx = targetX - x0;
+            double dy = targetY - y0;
+            double dz = targetZ - z0;
+            int steps = Math.max(2, (int) Math.ceil(Math.sqrt(dx * dx + dy * dy + dz * dz)));
+            for (int i = 1; i <= steps; i++) {
+                double t = (double) i / (double) steps;
+                int bx = MathHelper.floor_double(x0 + dx * t);
+                int by = MathHelper.floor_double(y0 + dy * t);
+                int bz = MathHelper.floor_double(z0 + dz * t);
+                if (!this.guardian.worldObj.blockExists(bx, by, bz) || this.guardian.worldObj.getBlock(bx, by, bz)
+                    .getMaterial() != Material.water) {
+                    return false;
+                }
+            }
+            double halfW = this.guardian.width * 0.5D;
+            net.minecraft.util.AxisAlignedBB destBox = net.minecraft.util.AxisAlignedBB.getBoundingBox(
+                targetX - halfW,
+                targetY - 0.5D,
+                targetZ - halfW,
+                targetX + halfW,
+                targetY - 0.5D + this.guardian.height,
+                targetZ + halfW);
+            return this.guardian.worldObj.getCollidingBoundingBoxes(this.guardian, destBox)
+                .isEmpty();
         }
     }
 }

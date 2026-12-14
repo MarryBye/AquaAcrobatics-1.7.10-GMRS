@@ -38,9 +38,16 @@ public class EntityAquaFish extends EntityWaterMob {
     private static final int DATA_COLOUR = 22;
     private static final int DATA_PATTERN = 23;
 
-    private double swimX;
-    private double swimY;
-    private double swimZ;
+    private double swimTargetX;
+    private double swimTargetY;
+    private double swimTargetZ;
+    private double swimSpeedMultiplier = 1.0D;
+    private int swimTargetTicks;
+    private boolean swimTargetSet;
+    private EntityAquaFish schoolLeader;
+    private double schoolOffsetX;
+    private double schoolOffsetY;
+    private double schoolOffsetZ;
     private int inflateCounter;
     private int deflateTimer;
     private int panicInflateTicks;
@@ -64,10 +71,15 @@ public class EntityAquaFish extends EntityWaterMob {
     }
 
     @Override
+    protected boolean isAIEnabled() {
+        return true;
+    }
+
+    @Override
     protected void applyEntityAttributes() {
         super.applyEntityAttributes();
         getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(3.0D);
-        getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(0.4D);
+        getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(0.7D);
     }
 
     public int getType() {
@@ -104,8 +116,22 @@ public class EntityAquaFish extends EntityWaterMob {
         return (dataWatcher.getWatchableObjectByte(DATA_PATTERN) >> 4) & 15;
     }
 
+    public int getPatternByte() {
+        return dataWatcher.getWatchableObjectByte(DATA_PATTERN) & 0xFF;
+    }
+
     public void setPattern(int packed) {
         dataWatcher.updateObject(DATA_PATTERN, (byte) packed);
+    }
+
+    public void startFollowing(EntityAquaFish leader) {
+        if (leader == null || leader == this || getType() == TYPE_PUFFERFISH) {
+            return;
+        }
+        this.schoolLeader = leader;
+        this.schoolOffsetX = (rand.nextDouble() - 0.5D) * 2.6D;
+        this.schoolOffsetY = (rand.nextDouble() - 0.5D) * 1.2D;
+        this.schoolOffsetZ = (rand.nextDouble() - 0.5D) * 2.6D;
     }
 
     private void updatePufferSize(int state) {
@@ -127,7 +153,7 @@ public class EntityAquaFish extends EntityWaterMob {
         int z = MathHelper.floor_double(posZ);
         if (ConfigHandler.oceanConfig != null && !ConfigHandler.oceanConfig.spawnFish) return false;
         if (worldObj.getEntitiesWithinAABB(EntityAquaFish.class, boundingBox.expand(16.0D, 16.0D, 16.0D))
-            .size() >= 4) return false;
+            .size() >= 8) return false;
         if (y >= OceanBlockPlacer.seaLevel(worldObj) - 1) return false;
         boolean canSpawn = worldObj.getBlock(x, y, z)
             .getMaterial() == Material.water
@@ -180,8 +206,6 @@ public class EntityAquaFish extends EntityWaterMob {
 
     @Override
     public void onLivingUpdate() {
-        super.onLivingUpdate();
-
         if (getType() == TYPE_PUFFERFISH) {
             updatePufferSize(getPuffState());
             if (!worldObj.isRemote && isEntityAlive() && (ticksExisted & 3) == 0) {
@@ -189,38 +213,7 @@ public class EntityAquaFish extends EntityWaterMob {
             }
         }
 
-        if (isInWater()) {
-            if (ticksExisted % 50 == 0 || swimX == 0.0D && swimY == 0.0D && swimZ == 0.0D) {
-                swimX = rand.nextDouble() * 2.0D - 1.0D;
-                swimY = (rand.nextDouble() - 0.5D) * 0.4D;
-                swimZ = rand.nextDouble() * 2.0D - 1.0D;
-            }
-            // Keep fish strictly below the water surface so they never breach, beach on shores, or spam splash sounds.
-            int fx = MathHelper.floor_double(posX);
-            int fyAbove = MathHelper.floor_double(posY + height + 0.35D);
-            int fz = MathHelper.floor_double(posZ);
-            if (worldObj.getBlock(fx, fyAbove, fz)
-                .getMaterial() != Material.water) {
-                if (swimY > -0.15D) swimY = -0.25D;
-                if (motionY > -0.02D) motionY = -0.02D;
-            }
-            motionX += swimX * 0.004D;
-            motionY += swimY * 0.002D;
-            motionZ += swimZ * 0.004D;
-            motionX = MathHelper.clamp_double(motionX, -0.08D, 0.08D);
-            motionY = MathHelper.clamp_double(motionY, -0.04D, 0.04D);
-            motionZ = MathHelper.clamp_double(motionZ, -0.08D, 0.08D);
-            if (isCollidedHorizontally) {
-                swimX = -swimX;
-                swimZ = -swimZ;
-            }
-            if (motionX * motionX + motionZ * motionZ > 1.0E-5D) {
-                float targetYaw = (float) (Math.atan2(motionZ, motionX) * 180.0D / Math.PI) - 90.0F;
-                rotationYaw = targetYaw;
-                renderYawOffset = targetYaw;
-                rotationYawHead = targetYaw;
-            }
-        } else if (!worldObj.isRemote) {
+        if (!worldObj.isRemote && !isInWater()) {
             if (this.onGround && this.isCollidedVertically) {
                 this.motionY += 0.4D;
                 this.motionX += (this.rand.nextFloat() * 2.0F - 1.0F) * 0.05F;
@@ -228,10 +221,175 @@ public class EntityAquaFish extends EntityWaterMob {
                 this.onGround = false;
                 this.isAirBorne = true;
                 playSound(getFlopSound(), 1.0F, 1.0F);
-            } else {
-                motionY -= 0.04D;
             }
         }
+
+        super.onLivingUpdate();
+    }
+
+    @Override
+    protected void updateAITasks() {
+        super.updateAITasks();
+        if (!isInWater()) {
+            setAIMoveSpeed(0.0F);
+            this.moveForward = 0.0F;
+            return;
+        }
+        updateSwimTarget();
+        updateServerFishMoveControl();
+    }
+
+    /**
+     * Updates the server-side underwater target: panics/avoids nearby players (26.4 {@code PanicGoal} /
+     * {@code AvoidEntityGoal}), follows the school leader when part of a school ({@code AbstractSchoolingFish}), or
+     * picks smooth forward-biased cruising waypoints ({@code RandomSwimmingGoal}).
+     */
+    private void updateSwimTarget() {
+        int seaLevel = OceanBlockPlacer.seaLevel(worldObj);
+        double maxSwimY = seaLevel - 2.2D;
+
+        // Avoid nearby survival/adventure players within 6 blocks (or panic briefly after taking damage).
+        EntityPlayer nearbyPlayer = worldObj.getClosestPlayerToEntity(this, 6.0D);
+        if (this.hurtTime > 0
+            || (nearbyPlayer != null && !nearbyPlayer.isSneaking() && !nearbyPlayer.capabilities.isCreativeMode)) {
+            double awayX = nearbyPlayer != null ? (posX - nearbyPlayer.posX)
+                : -Math.sin(rotationYaw * Math.PI / 180.0D);
+            double awayZ = nearbyPlayer != null ? (posZ - nearbyPlayer.posZ) : Math.cos(rotationYaw * Math.PI / 180.0D);
+            double horiz = Math.sqrt(awayX * awayX + awayZ * awayZ);
+            if (horiz > 1.0E-3D) {
+                int tx = MathHelper.floor_double(posX + (awayX / horiz) * 6.0D);
+                int ty = Math.min(seaLevel - 3, MathHelper.floor_double(posY));
+                int tz = MathHelper.floor_double(posZ + (awayZ / horiz) * 6.0D);
+                if (isWaterBlock(tx, ty, tz) && isWaterBlock(tx, ty + 1, tz)) {
+                    setSwimTarget(tx + 0.5D, Math.min(maxSwimY, ty + 0.3D), tz + 0.5D, 1.45D, 25);
+                    return;
+                }
+            }
+        }
+
+        // School followers track an offset around their leader while within 11 blocks (26.4 AbstractSchoolingFish).
+        if (schoolLeader != null) {
+            if (!schoolLeader.isEntityAlive() || getDistanceSqToEntity(schoolLeader) > 121.0D) {
+                schoolLeader = null;
+            } else if (schoolLeader.isInWater()) {
+                double tx = schoolLeader.swimTargetSet ? (schoolLeader.posX * 0.65D + schoolLeader.swimTargetX * 0.35D)
+                    : schoolLeader.posX;
+                double ty = Math.min(maxSwimY, schoolLeader.posY + schoolOffsetY);
+                double tz = schoolLeader.swimTargetSet ? (schoolLeader.posZ * 0.65D + schoolLeader.swimTargetZ * 0.35D)
+                    : schoolLeader.posZ;
+                setSwimTarget(tx + schoolOffsetX, ty, tz + schoolOffsetZ, 1.0D, 15);
+                return;
+            }
+        }
+
+        if (swimTargetRemaining() > 0) {
+            return;
+        }
+
+        int x = MathHelper.floor_double(posX);
+        int y = MathHelper.floor_double(posY);
+        int z = MathHelper.floor_double(posZ);
+        double headingRad = (rotationYaw + 90.0F) * Math.PI / 180.0D;
+        for (int attempt = 0; attempt < 12; attempt++) {
+            // Bias the first attempts towards a smooth forward arc (+/-75 deg, 4..8 blocks) before falling back to any
+            // angle, so cruising fish glide naturally instead of zig-zagging backwards.
+            int tx;
+            int tz;
+            if (attempt < 7) {
+                double angle = headingRad + (rand.nextDouble() - 0.5D) * (Math.PI * 0.85D);
+                double dist = 4.0D + rand.nextDouble() * 5.0D;
+                tx = MathHelper.floor_double(posX + Math.cos(angle) * dist);
+                tz = MathHelper.floor_double(posZ + Math.sin(angle) * dist);
+            } else {
+                tx = x + rand.nextInt(15) - 7;
+                tz = z + rand.nextInt(15) - 7;
+            }
+            int ty = y + rand.nextInt(7) - 3;
+            if (ty >= seaLevel - 2) {
+                ty = seaLevel - 3;
+            }
+            int midX = (x + tx) >> 1;
+            int midY = (y + ty) >> 1;
+            int midZ = (z + tz) >> 1;
+            if (isWaterBlock(tx, ty, tz) && isWaterBlock(tx, ty + 1, tz) && isWaterBlock(midX, midY, midZ)) {
+                setSwimTarget(tx + 0.5D, ty + 0.3D, tz + 0.5D, 1.0D, 60 + rand.nextInt(60));
+                return;
+            }
+        }
+        setSwimTarget(posX, Math.min(posY, seaLevel - 3.0D), posZ, 0.4D, 25);
+    }
+
+    /** Exact 26.4 {@code AbstractFish.FishMoveControl}: neutral buoyancy, smooth speed lerp, and smooth yaw turn. */
+    private void updateServerFishMoveControl() {
+        if (isInsideOfMaterial(Material.water)) {
+            this.motionY += 0.005D;
+        }
+        if (!swimTargetSet) {
+            setAIMoveSpeed(0.0F);
+            this.moveForward = 0.0F;
+            return;
+        }
+
+        double dx = swimTargetX - posX;
+        double dy = swimTargetY - posY;
+        double dz = swimTargetZ - posZ;
+        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (dist < 0.35D) {
+            setAIMoveSpeed(getAIMoveSpeed() * 0.8F);
+            this.moveForward = getAIMoveSpeed();
+            return;
+        }
+
+        float targetSpeed = (float) (swimSpeedMultiplier
+            * getEntityAttribute(SharedMonsterAttributes.movementSpeed).getAttributeValue());
+        float speed = getAIMoveSpeed() + (targetSpeed - getAIMoveSpeed()) * 0.125F;
+        setAIMoveSpeed(speed);
+        this.moveForward = speed;
+
+        if (Math.abs(dy) > 0.05D) {
+            this.motionY += (double) speed * (dy / dist) * 0.06D;
+        }
+        if (dx * dx + dz * dz > 1.0E-4D) {
+            float targetYaw = (float) (Math.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
+            this.rotationYaw = limitAngle(this.rotationYaw, targetYaw, 12.0F);
+            this.renderYawOffset = this.rotationYaw;
+            this.rotationYawHead = this.rotationYaw;
+        }
+    }
+
+    private static float limitAngle(float current, float target, float maxDelta) {
+        float delta = MathHelper.wrapAngleTo180_float(target - current);
+        if (delta > maxDelta) delta = maxDelta;
+        if (delta < -maxDelta) delta = -maxDelta;
+        return current + delta;
+    }
+
+    private int swimTargetRemaining() {
+        if (swimTargetTicks > 0) {
+            swimTargetTicks--;
+            double dx = swimTargetX - posX;
+            double dy = swimTargetY - posY;
+            double dz = swimTargetZ - posZ;
+            if (dx * dx + dy * dy + dz * dz > 0.81D) {
+                return swimTargetTicks;
+            }
+            swimTargetTicks = 0;
+        }
+        return 0;
+    }
+
+    private void setSwimTarget(double x, double y, double z, double speedMultiplier, int ticks) {
+        swimTargetX = x;
+        swimTargetY = y;
+        swimTargetZ = z;
+        swimSpeedMultiplier = speedMultiplier;
+        swimTargetTicks = ticks;
+        swimTargetSet = true;
+    }
+
+    private boolean isWaterBlock(int x, int y, int z) {
+        return worldObj.blockExists(x, y, z) && worldObj.getBlock(x, y, z)
+            .getMaterial() == Material.water;
     }
 
     @Override
@@ -290,15 +448,47 @@ public class EntityAquaFish extends EntityWaterMob {
 
     @Override
     public void moveEntityWithHeading(float strafe, float forward) {
-        if (isInWater()) {
-            // Smooth underwater glide without vanilla's isCollidedHorizontally motionY = 0.3D shore-launch jump.
-            moveEntity(motionX, motionY, motionZ);
-            motionX *= 0.9D;
-            motionY *= 0.9D;
-            motionZ *= 0.9D;
-        } else {
-            super.moveEntityWithHeading(strafe, forward);
+        if (this.worldObj.isRemote) {
+            updateLimbSwing();
+            return;
         }
+        if (!isInWater()) {
+            super.moveEntityWithHeading(strafe, forward);
+            return;
+        }
+
+        // Exact 26.4 AbstractFish.travelInWater: 0.01F forward thrust, 0.9 drag, and -0.005 sink balancing eye
+        // buoyancy.
+        moveFlying(strafe, forward, 0.01F);
+        int feetX = MathHelper.floor_double(posX);
+        int aboveY = MathHelper.floor_double(posY + height + 0.35D);
+        int feetZ = MathHelper.floor_double(posZ);
+        if (worldObj.getBlock(feetX, aboveY, feetZ)
+            .getMaterial() != Material.water && motionY > -0.005D) {
+            motionY = -0.01D;
+        }
+        motionY = MathHelper.clamp_double(motionY, -0.05D, 0.05D);
+        moveEntity(motionX, motionY, motionZ);
+        motionX *= 0.9D;
+        motionY *= 0.9D;
+        motionZ *= 0.9D;
+        if (getAttackTarget() == null) {
+            motionY -= 0.005D;
+        }
+        if (isCollidedHorizontally) {
+            swimTargetTicks = 0;
+        }
+        updateLimbSwing();
+    }
+
+    private void updateLimbSwing() {
+        this.prevLimbSwingAmount = this.limbSwingAmount;
+        double dx = this.posX - this.prevPosX;
+        double dz = this.posZ - this.prevPosZ;
+        float dist = MathHelper.sqrt_double(dx * dx + dz * dz) * 4.0F;
+        if (dist > 1.0F) dist = 1.0F;
+        this.limbSwingAmount += (dist - this.limbSwingAmount) * 0.4F;
+        this.limbSwing += this.limbSwingAmount;
     }
 
     @Override

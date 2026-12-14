@@ -298,8 +298,18 @@ public class EntityDrowned extends EntityMob {
      */
     @Override
     public void moveEntityWithHeading(float strafe, float forward) {
+        if (this.worldObj.isRemote && isInWater()) {
+            this.prevLimbSwingAmount = this.limbSwingAmount;
+            double dx = this.posX - this.prevPosX;
+            double dz = this.posZ - this.prevPosZ;
+            float dist = MathHelper.sqrt_double(dx * dx + dz * dz) * 4.0F;
+            if (dist > 1.0F) dist = 1.0F;
+            this.limbSwingAmount += (dist - this.limbSwingAmount) * 0.4F;
+            this.limbSwing += this.limbSwingAmount;
+            return;
+        }
         if (isInWater()) {
-            if (!this.worldObj.isRemote && wantsToSwim()) {
+            if (wantsToSwim()) {
                 moveFlying(strafe, forward, 0.02F);
                 moveEntity(this.motionX, this.motionY, this.motionZ);
                 this.motionX *= 0.9D;
