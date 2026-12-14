@@ -72,10 +72,6 @@ public class ConfigHandler {
         @Config.Comment("Generate prismarine ocean monuments with guardians in deep oceans.")
         public boolean generateMonuments = true;
 
-        @Config.Name("Generate Buried Treasure")
-        @Config.Comment("Generate buried treasure chests with heart of the sea and nautilus shells.")
-        public boolean generateBuriedTreasure = true;
-
         @Config.Name("Generate Ocean Ruins")
         @Config.Comment("Generate small prismarine and gravel ocean ruins with loot chests.")
         public boolean generateOceanRuins = true;

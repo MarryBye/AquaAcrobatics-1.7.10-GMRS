@@ -11,8 +11,9 @@ The update adds the modern ocean set to 1.7.10 world generation:
 - warm, lukewarm, cold, and frozen oceans with deep variants;
 - coral blocks, coral plants, and coral fans, plus sea pickles, seagrass, and kelp;
 - prismarine, dark prismarine, prismarine bricks, sea lanterns, sponges, dried kelp blocks, and magma blocks;
-- ocean monuments with guardians and elder guardians, shipwrecks, ocean ruins, and buried treasure chests;
+- ocean monuments with guardians and elder guardians, shipwrecks, and ocean ruins;
 - cod, salmon, tropical fish, pufferfish, drowned, guardians, tridents, nautilus shells, hearts of the sea, and conduits;
+- heart of the sea and nautilus shells in shipwreck and ruin loot;
 - working bubble columns from magma blocks and soul sand.
 
 All textures and entity models are adapted from the Minecraft 26.4 assets and the original sources. Every feature has a

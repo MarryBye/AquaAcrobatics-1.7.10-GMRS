@@ -191,10 +191,10 @@ public final class WorldGenShipwreck {
         if (tile instanceof TileEntityChest) {
             if ("supply_chest".equals(marker)) {
                 OceanLoot.fillShipwreckSupply((TileEntityChest) tile, rand);
-            } else if ("map_chest".equals(marker)) {
-                OceanLoot.fillShipwreckMap((TileEntityChest) tile, rand);
+            } else if ("treasure_chest".equals(marker)) {
+                OceanLoot.fillShipwreck((TileEntityChest) tile, rand, true);
             } else {
-                OceanLoot.fillShipwreck((TileEntityChest) tile, rand);
+                OceanLoot.fillShipwreck((TileEntityChest) tile, rand, false);
             }
         }
     }

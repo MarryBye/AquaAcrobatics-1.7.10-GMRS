@@ -243,13 +243,6 @@ public class AquaConfigProvider implements ConfigScreenProvider {
             true);
         builder.bool(
             ocean,
-            "config.aquaacrobatics.generateBuriedTreasure",
-            "config.aquaacrobatics.generateBuriedTreasure.tooltip",
-            () -> ConfigHandler.oceanConfig.generateBuriedTreasure,
-            value -> ConfigHandler.oceanConfig.generateBuriedTreasure = value,
-            true);
-        builder.bool(
-            ocean,
             "config.aquaacrobatics.generateOceanRuins",
             "config.aquaacrobatics.generateOceanRuins.tooltip",
             () -> ConfigHandler.oceanConfig.generateOceanRuins,

@@ -85,8 +85,5 @@ public class AquaWorldGenerator implements IWorldGenerator {
             }
         }
 
-        if ((isOcean || isBeach) && ConfigHandler.oceanConfig.generateBuriedTreasure) {
-            WorldGenBuriedTreasure.tryGenerate(world, random, chunkX, chunkZ);
-        }
     }
 }
