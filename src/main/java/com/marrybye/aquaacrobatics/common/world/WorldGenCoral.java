@@ -29,7 +29,7 @@ public final class WorldGenCoral {
         int seaLevel = OceanBlockPlacer.seaLevel(world);
 
         // 26.4 warm_ocean_vegetation: noise_based_count(noise_factor=400.0, ratio=20).
-        double patchNoise = GenLayerAquaOceans.climateAt(world.getSeed() ^ 0x243F6A8885A308D3L, baseX, baseZ);
+        double patchNoise = AquaNoise.noiseAt(world.getSeed() ^ 0x243F6A8885A308D3L, baseX, baseZ);
         int count = Math.max(4, Math.min(22, (int) Math.round(12.0D + patchNoise * 14.0D)));
 
         for (int i = 0; i < count; i++) {

@@ -32,8 +32,7 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void onPreInit(FMLPreInitializationEvent event) {
         super.onPreInit(event);
-        com.marrybye.configui.api.ConfigUiRegistry
-            .register(new com.marrybye.aquaacrobatics.client.AquaConfigProvider());
+        com.marrybye.mbui.api.MbUiRegistry.register(new com.marrybye.aquaacrobatics.client.AquaConfigProvider());
         registerRenderers();
         MinecraftForge.EVENT_BUS.register(new AirMeterHandler());
         MinecraftForge.EVENT_BUS.register(new FogHandler());

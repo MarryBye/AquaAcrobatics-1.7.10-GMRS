@@ -9,6 +9,8 @@ import net.minecraftforge.common.BiomeManager;
 
 import com.marrybye.aquaacrobatics.AquaAcrobatics;
 import com.marrybye.aquaacrobatics.common.entity.EntityAquaFish;
+import com.marrybye.worldclimatecontroller.api.ClimateBands;
+import com.marrybye.worldclimatecontroller.api.WorldClimate;
 
 import cpw.mods.fml.common.registry.EntityRegistry;
 
@@ -67,6 +69,7 @@ public final class AquaBiomes {
         registerOcean(deepOceanBiome);
         registerRiver(river);
         registerRiver(frozenRiver, BiomeDictionary.Type.COLD, BiomeDictionary.Type.SNOWY);
+        AquaWaterDescriptors.register();
     }
 
     private static void registerOcean(BiomeGenBase biome, BiomeDictionary.Type... extraTypes) {
@@ -199,29 +202,12 @@ public final class AquaBiomes {
         return biome == warmOcean || biome == lukewarmOcean || biome == deepWarmOcean || biome == deepLukewarmOcean;
     }
 
-    /**
-     * Climate-aware warm check: uses Aqua's ocean biome directly when present, standard biome temperature /
-     * {@link BiomeDictionary} tags for modded oceans, and falls back to the shared climate belt for generic vanilla
-     * ocean.
-     */
+    /** Climate-aware checks delegate to WCC's single temperature map; Aqua biomes are matched by identity. */
     public static boolean isWarm(BiomeGenBase biome, long seed, int x, int z) {
         if (biome == null) return false;
         if (isAquaOcean(biome)) return isWarm(biome);
-        if (biome == BiomeGenBase.frozenOcean || biome.getEnableSnow()
-            || biome.temperature <= 0.15F
-            || BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SNOWY)
-            || BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.COLD)) {
-            return false;
-        }
-        if (BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.HOT) || biome.temperature >= 0.7F) {
-            return true;
-        }
-        if (biome.biomeName != null) {
-            String name = biome.biomeName.toLowerCase(Locale.ROOT);
-            if (name.contains("coral") || name.contains("warm") || name.contains("tropical")) return true;
-            if (name.contains("frozen") || name.contains("cold") || name.contains("ice")) return false;
-        }
-        return GenLayerAquaOceans.climateAt(seed, x, z) > 0.15D;
+        if (isAquaRiver(biome)) return false;
+        return band(seed, x, z) >= ClimateBands.BAND_WARM;
     }
 
     public static boolean isCold(BiomeGenBase biome) {
@@ -231,23 +217,8 @@ public final class AquaBiomes {
     public static boolean isCold(BiomeGenBase biome, long seed, int x, int z) {
         if (biome == null) return false;
         if (isAquaOcean(biome)) return isCold(biome);
-        if (biome == BiomeGenBase.frozenOcean || biome.getEnableSnow()
-            || biome.temperature <= 0.35F
-            || BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SNOWY)
-            || BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.COLD)) {
-            return true;
-        }
-        if (BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.HOT) || biome.temperature >= 0.7F) {
-            return false;
-        }
-        if (biome.biomeName != null) {
-            String name = biome.biomeName.toLowerCase(Locale.ROOT);
-            if (name.contains("kelp") || name.contains("cold") || name.contains("frozen") || name.contains("ice")) {
-                return true;
-            }
-            if (name.contains("coral") || name.contains("warm") || name.contains("tropical")) return false;
-        }
-        return GenLayerAquaOceans.climateAt(seed, x, z) <= -0.15D;
+        if (isAquaRiver(biome)) return biome == frozenRiver;
+        return band(seed, x, z) <= ClimateBands.BAND_COLD;
     }
 
     /** True for true Warm Oceans (coral reef zone, matching 26.4 warm_ocean). */
@@ -255,21 +226,7 @@ public final class AquaBiomes {
         if (biome == null) return false;
         if (biome == warmOcean || biome == deepWarmOcean) return true;
         if (isAquaOcean(biome)) return false;
-        if (biome == BiomeGenBase.frozenOcean || biome.getEnableSnow()
-            || biome.temperature <= 0.15F
-            || BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SNOWY)
-            || BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.COLD)) {
-            return false;
-        }
-        if (BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.HOT) || biome.temperature >= 0.9F) {
-            return true;
-        }
-        if (biome.biomeName != null) {
-            String name = biome.biomeName.toLowerCase(Locale.ROOT);
-            if (name.contains("coral") || name.contains("warm") || name.contains("tropical")) return true;
-            if (name.contains("frozen") || name.contains("cold") || name.contains("ice")) return false;
-        }
-        return GenLayerAquaOceans.climateAt(seed, x, z) > 0.45D;
+        return band(seed, x, z) == ClimateBands.BAND_HOT;
     }
 
     /** True for Lukewarm Oceans (matching 26.4 lukewarm_ocean: kelp_warm + seagrass_warm). */
@@ -277,39 +234,25 @@ public final class AquaBiomes {
         if (biome == null) return false;
         if (biome == lukewarmOcean || biome == deepLukewarmOcean) return true;
         if (isAquaOcean(biome)) return false;
-        if (biome == BiomeGenBase.frozenOcean || biome.getEnableSnow()
-            || biome.temperature <= 0.35F
-            || BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SNOWY)
-            || BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.COLD)
-            || BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.HOT)
-            || biome.temperature >= 0.9F) {
-            return false;
-        }
-        if (biome.temperature >= 0.65F) return true;
-        double c = GenLayerAquaOceans.climateAt(seed, x, z);
-        return c > 0.15D && c <= 0.45D;
+        return band(seed, x, z) == ClimateBands.BAND_WARM;
     }
 
     public static boolean isFrozen(BiomeGenBase biome) {
-        return biome == frozenOcean || biome == deepFrozenOcean || biome == BiomeGenBase.frozenOcean;
+        return biome == frozenOcean || biome == deepFrozenOcean
+            || biome == frozenRiver
+            || biome == BiomeGenBase.frozenOcean;
     }
 
     public static boolean isFrozen(BiomeGenBase biome, long seed, int x, int z) {
         if (biome == null) return false;
         if (isFrozen(biome)) return true;
         if (isAquaOcean(biome)) return false;
-        if (biome.getEnableSnow() || biome.temperature <= 0.15F
-            || BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SNOWY)) {
-            return true;
-        }
-        if (BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.HOT) || biome.temperature >= 0.65F) {
-            return false;
-        }
-        if (biome.biomeName != null) {
-            String name = biome.biomeName.toLowerCase(Locale.ROOT);
-            if (name.contains("frozen") || name.contains("ice")) return true;
-        }
-        return GenLayerAquaOceans.climateAt(seed, x, z) <= -0.45D;
+        return band(seed, x, z) == ClimateBands.BAND_FROZEN;
+    }
+
+    private static int band(long seed, int x, int z) {
+        return WorldClimate.forSeed(seed)
+            .getTemperatureBand(x, z);
     }
 
     public static boolean isInitialised() {

@@ -22,7 +22,7 @@ public final class WorldGenKelp {
 
         // Coherent kelp forest patches mirroring 26.4 noise_based_count (leaving open clearings between kelp forests
         // rather than covering the entire ocean uniformly).
-        double noise = GenLayerAquaOceans.climateAt(world.getSeed() ^ 0x13198A2E03707344L, baseX * 3, baseZ * 3);
+        double noise = AquaNoise.noiseAt(world.getSeed() ^ 0x13198A2E03707344L, baseX * 3, baseZ * 3);
         double density = Math.max(0.0D, (noise + 0.10D) * 0.65D);
         int ratio = lukewarm ? 16 : 26;
         int count = (int) Math.ceil(density * ratio);
