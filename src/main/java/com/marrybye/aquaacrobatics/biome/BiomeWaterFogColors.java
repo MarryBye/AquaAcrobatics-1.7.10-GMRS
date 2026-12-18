@@ -33,6 +33,7 @@ public abstract class BiomeWaterFogColors {
         "minecraft:deep_frozen_ocean,0x3938C9,0x040A2A",
         "minecraft:mutated_swampland,6388580,2302743",
         "minecraft:swampland,6388580,2302743",
+        "minecraft:river,0x3F76E4,0x050533",
         "minecraft:frozen_river,3750089,",
         "minecraft:cold_beach,4020182,",
         "minecraft:taiga_cold,4020182,",

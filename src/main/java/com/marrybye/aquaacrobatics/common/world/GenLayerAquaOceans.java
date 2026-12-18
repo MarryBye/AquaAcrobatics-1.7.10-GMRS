@@ -42,20 +42,29 @@ public class GenLayerAquaOceans extends GenLayer {
         if (biome == BiomeGenBase.ocean.biomeID) return ocean(false, x, z);
         if (biome == BiomeGenBase.deepOcean.biomeID) return ocean(true, x, z);
         if (biome == BiomeGenBase.frozenOcean.biomeID) {
-            return climate(x, z) > 0.52D ? AquaBiomes.coldOcean.biomeID : AquaBiomes.frozenOcean.biomeID;
+            double temperature = climate(x, z);
+            if (temperature > 0.45D) return AquaBiomes.warmOcean.biomeID;
+            if (temperature > 0.15D) return AquaBiomes.lukewarmOcean.biomeID;
+            if (temperature > -0.15D) return AquaBiomes.oceanBiome.biomeID;
+            return temperature > -0.45D ? AquaBiomes.coldOcean.biomeID : AquaBiomes.frozenOcean.biomeID;
         }
+        if (biome == BiomeGenBase.river.biomeID) return AquaBiomes.river.biomeID;
+        if (biome == BiomeGenBase.frozenRiver.biomeID) return AquaBiomes.frozenRiver.biomeID;
         return biome;
     }
 
     private int ocean(boolean deep, int x, int z) {
         double temperature = climate(x, z);
-        if (temperature > 0.30D) {
+        if (temperature > 0.45D) {
             return deep ? AquaBiomes.deepWarmOcean.biomeID : AquaBiomes.warmOcean.biomeID;
         }
-        if (temperature > 0.02D) {
+        if (temperature > 0.15D) {
             return deep ? AquaBiomes.deepLukewarmOcean.biomeID : AquaBiomes.lukewarmOcean.biomeID;
         }
-        if (temperature > -0.30D) {
+        if (temperature > -0.15D) {
+            return deep ? AquaBiomes.deepOceanBiome.biomeID : AquaBiomes.oceanBiome.biomeID;
+        }
+        if (temperature > -0.45D) {
             return deep ? AquaBiomes.deepColdOcean.biomeID : AquaBiomes.coldOcean.biomeID;
         }
         return deep ? AquaBiomes.deepFrozenOcean.biomeID : AquaBiomes.frozenOcean.biomeID;

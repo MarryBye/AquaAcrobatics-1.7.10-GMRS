@@ -22,6 +22,10 @@ public final class AquaBiomes {
     public static BiomeGenBase deepLukewarmOcean;
     public static BiomeGenBase deepColdOcean;
     public static BiomeGenBase deepFrozenOcean;
+    public static BiomeGenBase oceanBiome;
+    public static BiomeGenBase deepOceanBiome;
+    public static BiomeGenBase river;
+    public static BiomeGenBase frozenRiver;
 
     private static boolean initialised;
 
@@ -30,7 +34,7 @@ public final class AquaBiomes {
     public static void init() {
         if (initialised) return;
 
-        int[] ids = allocateIds(8);
+        int[] ids = allocateIds(12);
         if (ids == null) {
             AquaAcrobatics.LOGGER
                 .error("Not enough free biome ids for the modern ocean biomes; ocean generation is disabled.");
@@ -46,6 +50,10 @@ public final class AquaBiomes {
         deepLukewarmOcean = register(ids[5], "Deep Lukewarm Ocean", 0.7F, true, false);
         deepColdOcean = register(ids[6], "Deep Cold Ocean", 0.3F, true, false);
         deepFrozenOcean = register(ids[7], "Deep Frozen Ocean", 0.05F, true, true);
+        oceanBiome = register(ids[8], "Ocean", 0.5F, false, false);
+        deepOceanBiome = register(ids[9], "Deep Ocean", 0.5F, true, false);
+        river = new BiomeGenAquaRiver(ids[10], "River", 0.5F, false);
+        frozenRiver = new BiomeGenAquaRiver(ids[11], "Frozen River", 0.0F, true);
 
         registerOcean(warmOcean, BiomeDictionary.Type.HOT);
         registerOcean(lukewarmOcean, BiomeDictionary.Type.WET);
@@ -55,14 +63,19 @@ public final class AquaBiomes {
         registerOcean(deepLukewarmOcean, BiomeDictionary.Type.WET);
         registerOcean(deepColdOcean, BiomeDictionary.Type.COLD);
         registerOcean(deepFrozenOcean, BiomeDictionary.Type.COLD, BiomeDictionary.Type.SNOWY);
+        registerOcean(oceanBiome);
+        registerOcean(deepOceanBiome);
+        registerRiver(river);
+        registerRiver(frozenRiver, BiomeDictionary.Type.COLD, BiomeDictionary.Type.SNOWY);
     }
 
     private static void registerOcean(BiomeGenBase biome, BiomeDictionary.Type... extraTypes) {
         if (!BiomeManager.oceanBiomes.contains(biome)) BiomeManager.oceanBiomes.add(biome);
-        BiomeDictionary.Type[] types = new BiomeDictionary.Type[extraTypes.length + 2];
+        // WATER is a derived pseudo-type (it expands to OCEAN + RIVER in BiomeDictionary.listSubTags), so do not
+        // register it alongside OCEAN: passing it would tag every ocean as a river too.
+        BiomeDictionary.Type[] types = new BiomeDictionary.Type[extraTypes.length + 1];
         types[0] = BiomeDictionary.Type.OCEAN;
-        types[1] = BiomeDictionary.Type.WATER;
-        System.arraycopy(extraTypes, 0, types, 2, extraTypes.length);
+        System.arraycopy(extraTypes, 0, types, 1, extraTypes.length);
         BiomeDictionary.registerBiomeType(biome, types);
         if (biome instanceof BiomeGenAquaOcean) {
             BiomeGenAquaOcean ocean = (BiomeGenAquaOcean) biome;
@@ -72,13 +85,24 @@ public final class AquaBiomes {
         }
     }
 
+    private static void registerRiver(BiomeGenBase biome, BiomeDictionary.Type... extraTypes) {
+        BiomeDictionary.Type[] types = new BiomeDictionary.Type[extraTypes.length + 1];
+        types[0] = BiomeDictionary.Type.RIVER;
+        System.arraycopy(extraTypes, 0, types, 1, extraTypes.length);
+        BiomeDictionary.registerBiomeType(biome, types);
+        if (biome instanceof BiomeGenAquaRiver) {
+            BiomeGenAquaRiver aquaRiver = (BiomeGenAquaRiver) biome;
+            aquaRiver.addWaterCreature(EntityAquaFish.class, 6, 1, 3);
+        }
+    }
+
     /**
      * Registers aquatic fish spawns onto vanilla and modded ocean and river biomes after all mods have registered
      * their biomes.
      */
     public static void registerModdedOceanSpawns() {
         for (BiomeGenBase biome : BiomeGenBase.getBiomeGenArray()) {
-            if (biome == null || biome instanceof BiomeGenAquaOcean) continue;
+            if (biome == null || biome instanceof BiomeGenAquaOcean || biome instanceof BiomeGenAquaRiver) continue;
             if (isOcean(biome)) {
                 EntityRegistry.addSpawn(EntityAquaFish.class, 10, 1, 3, EnumCreatureType.waterCreature, biome);
             } else if (isRiver(biome)) {
@@ -111,13 +135,20 @@ public final class AquaBiomes {
             || biome == deepWarmOcean
             || biome == deepLukewarmOcean
             || biome == deepColdOcean
-            || biome == deepFrozenOcean;
+            || biome == deepFrozenOcean
+            || biome == oceanBiome
+            || biome == deepOceanBiome;
+    }
+
+    public static boolean isAquaRiver(BiomeGenBase biome) {
+        return biome != null && (biome == river || biome == frozenRiver);
     }
 
     /** Accepts Aqua's ocean biomes, vanilla oceans, and modded ocean biomes. */
     public static boolean isOcean(BiomeGenBase biome) {
         if (biome == null) return false;
         if (isAquaOcean(biome)) return true;
+        if (isAquaRiver(biome)) return false;
         if (biome == BiomeGenBase.ocean || biome == BiomeGenBase.deepOcean || biome == BiomeGenBase.frozenOcean) {
             return true;
         }
@@ -133,6 +164,8 @@ public final class AquaBiomes {
 
     public static boolean isRiver(BiomeGenBase biome) {
         if (biome == null) return false;
+        if (isAquaRiver(biome)) return true;
+        if (isAquaOcean(biome)) return false;
         if (biome == BiomeGenBase.river || biome == BiomeGenBase.frozenRiver) return true;
         if (BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.RIVER)) return true;
         return biome.biomeName != null && biome.biomeName.toLowerCase(Locale.ROOT)
@@ -149,7 +182,8 @@ public final class AquaBiomes {
 
     public static boolean isDeep(BiomeGenBase biome) {
         if (biome == null) return false;
-        if (biome == deepWarmOcean || biome == deepLukewarmOcean
+        if (biome == deepOceanBiome || biome == deepWarmOcean
+            || biome == deepLukewarmOcean
             || biome == deepColdOcean
             || biome == deepFrozenOcean
             || biome == BiomeGenBase.deepOcean) {
@@ -187,7 +221,7 @@ public final class AquaBiomes {
             if (name.contains("coral") || name.contains("warm") || name.contains("tropical")) return true;
             if (name.contains("frozen") || name.contains("cold") || name.contains("ice")) return false;
         }
-        return GenLayerAquaOceans.climateAt(seed, x, z) > 0.02D;
+        return GenLayerAquaOceans.climateAt(seed, x, z) > 0.15D;
     }
 
     public static boolean isCold(BiomeGenBase biome) {
@@ -213,7 +247,7 @@ public final class AquaBiomes {
             }
             if (name.contains("coral") || name.contains("warm") || name.contains("tropical")) return false;
         }
-        return GenLayerAquaOceans.climateAt(seed, x, z) <= 0.02D;
+        return GenLayerAquaOceans.climateAt(seed, x, z) <= -0.15D;
     }
 
     /** True for true Warm Oceans (coral reef zone, matching 26.4 warm_ocean). */
@@ -235,7 +269,7 @@ public final class AquaBiomes {
             if (name.contains("coral") || name.contains("warm") || name.contains("tropical")) return true;
             if (name.contains("frozen") || name.contains("cold") || name.contains("ice")) return false;
         }
-        return GenLayerAquaOceans.climateAt(seed, x, z) > 0.30D;
+        return GenLayerAquaOceans.climateAt(seed, x, z) > 0.45D;
     }
 
     /** True for Lukewarm Oceans (matching 26.4 lukewarm_ocean: kelp_warm + seagrass_warm). */
@@ -253,7 +287,7 @@ public final class AquaBiomes {
         }
         if (biome.temperature >= 0.65F) return true;
         double c = GenLayerAquaOceans.climateAt(seed, x, z);
-        return c > 0.02D && c <= 0.30D;
+        return c > 0.15D && c <= 0.45D;
     }
 
     public static boolean isFrozen(BiomeGenBase biome) {
@@ -275,7 +309,7 @@ public final class AquaBiomes {
             String name = biome.biomeName.toLowerCase(Locale.ROOT);
             if (name.contains("frozen") || name.contains("ice")) return true;
         }
-        return GenLayerAquaOceans.climateAt(seed, x, z) <= -0.30D;
+        return GenLayerAquaOceans.climateAt(seed, x, z) <= -0.45D;
     }
 
     public static boolean isInitialised() {

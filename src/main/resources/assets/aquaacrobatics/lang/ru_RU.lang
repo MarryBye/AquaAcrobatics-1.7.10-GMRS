@@ -63,8 +63,8 @@ config.aquaacrobatics.crawlingId.tooltip=ID DataWatcher для состояни�
 
 config.aquaacrobatics.category.ocean=Океан
 config.aquaacrobatics.category.fluidlog=Заполнение водой
-config.aquaacrobatics.generateOceans=Современные океаны
-config.aquaacrobatics.generateOceans.tooltip=Заменить обычные океаны тёплыми, прохладными, холодными и замерзшими.
+config.aquaacrobatics.generateOceans=Современные океаны и реки
+config.aquaacrobatics.generateOceans.tooltip=Заменить обычные океаны и реки тёплыми, прохладными, умеренными, холодными, замёрзшими океанами и современными реками.
 config.aquaacrobatics.generateCoral=Коралловые рифы
 config.aquaacrobatics.generateCoral.tooltip=Генерировать кораллы в тёплых океанах.
 config.aquaacrobatics.generateKelp=Лес из ламинарии

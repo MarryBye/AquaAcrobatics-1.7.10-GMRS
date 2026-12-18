@@ -53,7 +53,7 @@ public class ConfigHandler {
     public static class OceanConfig {
 
         @Config.Name("Generate Modern Oceans")
-        @Config.Comment("Replace vanilla oceans with warm, lukewarm, cold and frozen oceans, including their deep variants.")
+        @Config.Comment("Replace vanilla oceans and rivers with warm, lukewarm, ocean, cold and frozen variants, including their deep variants.")
         public boolean generateOceans = true;
 
         @Config.Name("Generate Coral Reefs")

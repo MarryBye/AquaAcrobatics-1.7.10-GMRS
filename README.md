@@ -8,7 +8,7 @@ Swimming, sprint-swimming, crawling, and bubble columns behave like 1.13 and lat
 
 The update adds the modern ocean set to 1.7.10 world generation:
 
-- warm, lukewarm, cold, and frozen oceans with deep variants;
+- warm, lukewarm, ocean, cold, and frozen oceans with deep variants, plus rivers and frozen rivers;
 - coral blocks, coral plants, and coral fans, plus sea pickles, seagrass, and kelp;
 - prismarine, dark prismarine, prismarine bricks, sea lanterns, sponges, dried kelp blocks, and magma blocks;
 - ocean monuments with guardians and elder guardians, shipwrecks, and ocean ruins;
