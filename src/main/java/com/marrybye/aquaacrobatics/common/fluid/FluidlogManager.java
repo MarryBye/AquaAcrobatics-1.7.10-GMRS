@@ -175,9 +175,7 @@ public final class FluidlogManager {
         if (access instanceof World) return getWaterLevel((World) access, x, y, z);
         if (!cpw.mods.fml.relauncher.FMLLaunchHandler.side()
             .isClient()) return -1;
-        net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getMinecraft();
-        World world = minecraft == null ? null : minecraft.theWorld;
-        return world == null ? -1 : getWaterLevel(world, x, y, z);
+        return com.marrybye.aquaacrobatics.client.FluidlogClientAccess.getWaterLevel(access, x, y, z);
     }
 
     /**
