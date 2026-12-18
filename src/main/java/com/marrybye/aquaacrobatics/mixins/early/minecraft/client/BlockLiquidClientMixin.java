@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.marrybye.aquaacrobatics.common.fluid.FluidlogManager;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
 
 /**
@@ -33,5 +34,31 @@ public abstract class BlockLiquidClientMixin {
         int green = (((color >> 8) & 255) * LEGACY_GREEN) / 255;
         int blue = ((color & 255) * LEGACY_BLUE) / 255;
         cir.setReturnValue((red << 16) | (green << 8) | blue);
+    }
+
+    /**
+     * Keeps water surfaces from turning into walls inside water.
+     *
+     * <p>
+     * 1.7.10 water has no notion of a water-filled neighbour: a water block next to a fence or slab sees a non-water
+     * block and renders a face on that seam. In Java Edition the waterlogged cell holds the same fluid, so the face is
+     * culled and the water volume stays continuous. That seam is the visible "water wall" around every waterlogged
+     * block; the cell renders its own water volume instead. {@code shouldSideBeRendered} is client-only in 1.7.10,
+     * so this injection must stay in a client-side mixin class or the dedicated server rejects it.
+     */
+    @Inject(method = "shouldSideBeRendered", require = 0, at = @At("HEAD"), cancellable = true)
+    private void aqua$hideWaterFaces(IBlockAccess access, int x, int y, int z, int side,
+        CallbackInfoReturnable<Boolean> cir) {
+        if (((BlockLiquid) (Object) this).getMaterial() != Material.water) return;
+        Material material = access.getBlock(x, y, z)
+            .getMaterial();
+        if (material == Material.ice || material == Material.packedIce) {
+            cir.setReturnValue(false);
+            return;
+        }
+        if (material != Material.water && material != Material.air
+            && FluidlogManager.getWaterLevel(access, x, y, z) >= 0) {
+            cir.setReturnValue(false);
+        }
     }
 }

@@ -25,7 +25,6 @@ public enum Mixins {
             "minecraft.EntityLivingBaseMixin",
             "minecraft.EntityThrowableMixin",
             "minecraft.BiomeMixin",
-            "minecraft.GenLayerMixin",
             "minecraft.BlockLiquidMixin",
             "minecraft.BlockDynamicLiquidMixin",
             "minecraft.BlockFarmlandMixin",

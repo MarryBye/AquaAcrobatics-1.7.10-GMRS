@@ -44,31 +44,6 @@ public abstract class BlockLiquidMixin extends Block {
         if (level >= 0) cir.setReturnValue(level);
     }
 
-    /**
-     * Keeps water surfaces from turning into walls inside water.
-     *
-     * <p>
-     * 1.7.10 water has no notion of a water-filled neighbour: a water block next to a fence or slab sees a non-water
-     * block and renders a face on that seam. In Java Edition the waterlogged cell holds the same fluid, so the face is
-     * culled and the water volume stays continuous. That seam is the visible "water wall" around every waterlogged
-     * block; the cell renders its own water volume instead.
-     */
-    @Inject(method = "shouldSideBeRendered", require = 0, at = @At("HEAD"), cancellable = true)
-    private void aqua$hideWaterFaces(IBlockAccess access, int x, int y, int z, int side,
-        CallbackInfoReturnable<Boolean> cir) {
-        if (getMaterial() != Material.water) return;
-        Material material = access.getBlock(x, y, z)
-            .getMaterial();
-        if (material == Material.ice || material == Material.packedIce) {
-            cir.setReturnValue(false);
-            return;
-        }
-        if (material != Material.water && material != Material.air
-            && FluidlogManager.getWaterLevel(access, x, y, z) >= 0) {
-            cir.setReturnValue(false);
-        }
-    }
-
     @Inject(method = "getEffectiveFlowDecay", require = 0, at = @At("HEAD"), cancellable = true)
     private void aqua$waterloggedEffectiveLevel(IBlockAccess access, int x, int y, int z,
         CallbackInfoReturnable<Integer> cir) {
