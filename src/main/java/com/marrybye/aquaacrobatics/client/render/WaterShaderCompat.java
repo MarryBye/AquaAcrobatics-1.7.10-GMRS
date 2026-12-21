@@ -17,44 +17,57 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 public final class WaterShaderCompat {
 
-    private static boolean initialized;
-    private static boolean available;
-    private static Class<?> stateAwareClass;
-    private static Method getOverrideMethod;
-    private static Method setOverrideMethod;
-    private static short waterMaterialId = -1;
+    private static final long RETRY_INTERVAL_NANOS = 500_000_000L;
+    private static volatile boolean initialized;
+    private static volatile boolean available;
+    private static volatile long lastCheckNanos;
+    private static volatile Class<?> stateAwareClass;
+    private static volatile Method getOverrideMethod;
+    private static volatile Method setOverrideMethod;
+    private static volatile short waterMaterialId = -1;
 
     private WaterShaderCompat() {}
 
-    private static void init() {
-        if (initialized) return;
-        initialized = true;
-        try {
-            Class<?> matClass = Class.forName("com.gtnewhorizons.angelica.rendering.BlockMaterialAttribute");
-            Method blockMatId = matClass.getMethod("blockMaterialId", Block.class, int.class);
-            int id = ((Number) blockMatId.invoke(null, Blocks.water, 0)).intValue();
-            if (id < 0) {
-                id = ((Number) blockMatId.invoke(null, Blocks.flowing_water, 0)).intValue();
+    private static void refreshState() {
+        long now = System.nanoTime();
+        if (initialized && now - lastCheckNanos < RETRY_INTERVAL_NANOS) return;
+        synchronized (WaterShaderCompat.class) {
+            now = System.nanoTime();
+            if (initialized && now - lastCheckNanos < RETRY_INTERVAL_NANOS) return;
+            lastCheckNanos = now;
+            initialized = true;
+            try {
+                Class<?> matClass = Class.forName("com.gtnewhorizons.angelica.rendering.BlockMaterialAttribute");
+                Method blockMatId = matClass.getMethod("blockMaterialId", Block.class, int.class);
+                int id = ((Number) blockMatId.invoke(null, Blocks.water, 0)).intValue();
+                if (id < 0) {
+                    id = ((Number) blockMatId.invoke(null, Blocks.flowing_water, 0)).intValue();
+                }
+                if (id < 0) {
+                    available = false;
+                    return;
+                }
+                Class<?> tessClass = Class.forName("com.gtnewhorizons.angelica.rendering.StateAwareTessellator");
+                Method getter = tessClass.getMethod("angelica$getShaderOverrideBlockId");
+                Method setter = tessClass.getMethod("angelica$setShaderOverrideBlockId", short.class);
+                stateAwareClass = tessClass;
+                getOverrideMethod = getter;
+                setOverrideMethod = setter;
+                waterMaterialId = (short) id;
+                available = true;
+            } catch (Throwable ignored) {
+                available = false;
             }
-            if (id < 0) return;
-
-            stateAwareClass = Class.forName("com.gtnewhorizons.angelica.rendering.StateAwareTessellator");
-            getOverrideMethod = stateAwareClass.getMethod("angelica$getShaderOverrideBlockId");
-            setOverrideMethod = stateAwareClass.getMethod("angelica$setShaderOverrideBlockId", short.class);
-            waterMaterialId = (short) id;
-            available = true;
-        } catch (Throwable ignored) {
-            available = false;
         }
     }
 
-    /** Returns the previous override which must be passed to {@link #end(short)}. */
-    public static short begin() {
-        if (!initialized) init();
-        if (!available) return -1;
+    /** Returns the previous override which must be passed to {@link #end(Tessellator, short)}. */
+    public static short begin(Tessellator tessellator) {
+        refreshState();
+        if (!available || tessellator == null) return -1;
         try {
-            Tessellator tessellator = Tessellator.instance;
-            if (!stateAwareClass.isInstance(tessellator)) {
+            Class<?> tessClass = stateAwareClass;
+            if (tessClass == null || !tessClass.isInstance(tessellator)) {
                 return -1;
             }
             short previous = ((Number) getOverrideMethod.invoke(tessellator)).shortValue();
@@ -65,11 +78,11 @@ public final class WaterShaderCompat {
         }
     }
 
-    public static void end(short previous) {
-        if (!available) return;
+    public static void end(Tessellator tessellator, short previous) {
+        if (!available || tessellator == null) return;
         try {
-            Tessellator tessellator = Tessellator.instance;
-            if (stateAwareClass.isInstance(tessellator)) {
+            Class<?> tessClass = stateAwareClass;
+            if (tessClass != null && tessClass.isInstance(tessellator)) {
                 setOverrideMethod.invoke(tessellator, previous);
             }
         } catch (Throwable ignored) {

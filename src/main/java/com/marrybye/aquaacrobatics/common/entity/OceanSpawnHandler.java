@@ -3,13 +3,16 @@ package com.marrybye.aquaacrobatics.common.entity;
 import java.util.List;
 import java.util.Random;
 
+import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.EnumDifficulty;
+import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.BiomeGenBase;
+import net.minecraft.world.chunk.Chunk;
 
 import com.marrybye.aquaacrobatics.common.world.AquaBiomes;
 import com.marrybye.aquaacrobatics.common.world.OceanBlockPlacer;
@@ -40,32 +43,67 @@ public final class OceanSpawnHandler {
     /** Guardians that may live in open deep water outside a monument (deviation from 26.4, which is monument only). */
     private static final int MAX_WILD_GUARDIANS_NEAR_PLAYER = 6;
 
+    /**
+     * Effective block light for spawn checks, recomputing sky light attenuation from the current block opacities
+     * when {@code brighterWater} changes water opacity to 1 per block, so old chunk skylight caches cannot make the
+     * decision disagree with the configured water brightness.
+     */
+    public static int getSpawnLight(World world, int x, int y, int z) {
+        if (world == null || y < 0 || y > 255 || !world.blockExists(x, y, z)) return 15;
+        Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
+        int blockLight = chunk.getSavedLightValue(EnumSkyBlock.Block, x & 15, y, z & 15);
+        int skyLight;
+        if (!ConfigHandler.BlocksConfig.brighterWater) {
+            skyLight = chunk.getSavedLightValue(EnumSkyBlock.Sky, x & 15, y, z & 15);
+        } else {
+            int light = 15;
+            for (int cy = y + 1; cy < 256 && light > 0; cy++) {
+                Block block = world.getBlock(x, cy, z);
+                if (block.getMaterial() == Material.air) continue;
+                int opacity = block.getLightOpacity(world, x, cy, z);
+                if (opacity >= 15) {
+                    light = 0;
+                    break;
+                }
+                light = Math.max(0, light - opacity);
+            }
+            skyLight = light;
+        }
+        skyLight = Math.max(0, skyLight - world.skylightSubtracted);
+        return Math.max(skyLight, blockLight);
+    }
+
     @SuppressWarnings("unchecked")
     @SubscribeEvent
     public void onWorldTick(TickEvent.WorldTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         World world = event.world;
         if (world == null || world.isRemote || world.provider.dimensionId != 0) return;
+        if (!world.getGameRules()
+            .getGameRuleBooleanValue("doMobSpawning")) return;
 
         List<EntityPlayer> players = world.playerEntities;
         if (players.isEmpty()) return;
 
         long time = world.getTotalWorldTime();
+        int phase = (int) (time % SPAWN_INTERVAL_TICKS);
         int seaLevel = OceanBlockPlacer.seaLevel(world);
-        if ((time % FISH_SPAWN_INTERVAL_TICKS) == 0L
-            && (ConfigHandler.oceanConfig == null || ConfigHandler.oceanConfig.spawnFish)) {
+        // Spread the four spawners over four distinct ticks of each 100-tick cycle.
+        if (phase == 0 && ConfigHandler.OceanConfig.spawnFish) {
             trySpawnFish(world, players, seaLevel);
         }
 
         if (world.difficultySetting == EnumDifficulty.PEACEFUL) return;
-        if ((time % SPAWN_INTERVAL_TICKS) != 0L) return;
 
-        if (ConfigHandler.oceanConfig == null || ConfigHandler.oceanConfig.spawnGuardians) {
-            trySpawnMonumentGuardians(world, players);
-            trySpawnWildGuardians(world, players, seaLevel);
+        if (ConfigHandler.OceanConfig.spawnGuardians) {
+            if (phase == 25) {
+                trySpawnWildGuardians(world, players, seaLevel);
+            } else if (phase == 50) {
+                trySpawnMonumentGuardians(world, players);
+            }
         }
 
-        if (ConfigHandler.oceanConfig != null && !ConfigHandler.oceanConfig.spawnDrowned) return;
+        if (!ConfigHandler.OceanConfig.spawnDrowned || phase != 75) return;
 
         Random rand = world.rand;
         for (EntityPlayer player : players) {
@@ -89,11 +127,11 @@ public final class OceanSpawnHandler {
                 continue;
             }
 
-            // 26.4 Drowned: one mob per pack, only in water at least five blocks below sea level. Rivers use a much
-            // higher spawn weight than open ocean (100 vs 5), so keep ocean attempts rare and river attempts common.
+            // 26.4 Drowned: one mob per pack, only in water at least five blocks below sea level in oceans. Rivers
+            // use a much higher spawn weight (100 vs 5) and have no minimum depth requirement.
             if (!isRiver && rand.nextInt(4) != 0) continue;
 
-            int maxY = seaLevel - 6;
+            int maxY = isRiver ? seaLevel - 1 : seaLevel - 6;
             int minY = isRiver ? Math.max(8, seaLevel - 18) : Math.max(8, seaLevel - 37);
             if (maxY <= minY) continue;
             int sy = minY + rand.nextInt(maxY - minY);
@@ -103,7 +141,7 @@ public final class OceanSpawnHandler {
                 .getMaterial() != Material.water) continue;
             if (world.getBlock(sx, sy + 1, sz)
                 .getMaterial() != Material.water) continue;
-            if (world.getBlockLightValue(sx, sy, sz) > 7) continue;
+            if (getSpawnLight(world, sx, sy, sz) > 7) continue;
             if (world.getClosestPlayer(sx + 0.5D, sy, sz + 0.5D, 24.0D) != null) continue;
 
             int groupSize = 1;
@@ -249,7 +287,8 @@ public final class OceanSpawnHandler {
                 BiomeGenBase biome = world.getBiomeGenForCoords(sx, sz);
                 boolean isRiver = AquaBiomes.isRiver(biome);
                 boolean isOcean = AquaBiomes.isOcean(biome);
-                if (!isOcean && !isRiver) continue;
+                boolean isMangrove = AquaBiomes.isMangroveSwamp(biome);
+                if (!isOcean && !isRiver && !isMangrove) continue;
 
                 if (!checkedCap) {
                     checkedCap = true;
@@ -261,9 +300,10 @@ public final class OceanSpawnHandler {
                 }
 
                 // 26.4 WaterAnimal.checkSurfaceWaterAnimalSpawnRules: surface water animals spawn between sea level
-                // - 13 and sea level, with water above and below the spawn position.
-                int minY = Math.max(8, seaLevel - 13);
-                int maxY = seaLevel - 2;
+                // - 13 and sea level, with water above and below the spawn position. Mangrove Swamp pools are
+                // shallow (at most 3 blocks deep around y=62), so search the whole local water column there.
+                int minY = Math.max(8, seaLevel - (isMangrove ? 5 : 13));
+                int maxY = isMangrove ? seaLevel : seaLevel - 2;
                 if (maxY <= minY) continue;
                 int sy = minY + rand.nextInt(maxY - minY);
                 if (world.getBlock(sx, sy, sz)
@@ -292,7 +332,7 @@ public final class OceanSpawnHandler {
                     }
                     EntityAquaFish fish = spawnedLeader == null ? template : new EntityAquaFish(world);
                     fish.setType(species);
-                    if (species == EntityAquaFish.TYPE_TROPICAL && rand.nextInt(10) != 0) {
+                    if (species == EntityAquaFish.TYPE_TROPICAL) {
                         fish.setColour(colour);
                         fish.setPattern(pattern);
                     }

@@ -58,6 +58,7 @@ public class EnchantmentTrident extends Enchantment {
 
     @Override
     public boolean canApplyTogether(Enchantment other) {
+        if (!super.canApplyTogether(other)) return false;
         if (this == ModEnchantments.riptide) {
             return other != ModEnchantments.loyalty && other != ModEnchantments.channeling;
         }

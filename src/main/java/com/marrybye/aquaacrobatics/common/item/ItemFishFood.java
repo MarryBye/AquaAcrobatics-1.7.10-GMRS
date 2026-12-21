@@ -33,7 +33,7 @@ public class ItemFishFood extends ItemFood {
     private IIcon[] icons;
 
     public ItemFishFood(boolean cooked) {
-        super(cooked ? 5 : 2, cooked ? 0.6F : 0.4F, false);
+        super(cooked ? 5 : 2, cooked ? 0.6F : 0.1F, false);
         this.cooked = cooked;
         setHasSubtypes(true);
         setMaxDamage(0);
@@ -77,13 +77,32 @@ public class ItemFishFood extends ItemFood {
     }
 
     @Override
+    public int func_150905_g(ItemStack stack) {
+        int meta = stack.getItemDamage() & 3;
+        if (cooked) {
+            return meta == SALMON ? 6 : 5;
+        }
+        return (meta == COD || meta == SALMON) ? 2 : 1;
+    }
+
+    @Override
+    public float func_150906_h(ItemStack stack) {
+        int meta = stack.getItemDamage() & 3;
+        if (cooked) {
+            return meta == SALMON ? 0.8F : 0.6F;
+        }
+        return 0.1F;
+    }
+
+    @Override
     protected void onFoodEaten(ItemStack stack, World world, EntityPlayer player) {
         super.onFoodEaten(stack, world, player);
         int meta = stack.getItemDamage() & 3;
         if (!world.isRemote && meta == PUFFERFISH) {
-            player.addPotionEffect(new PotionEffect(Potion.poison.id, 60, 1));
+            // Pufferfish: 60 s Poison IV, 15 s Nausea I, 15 s Hunger III.
+            player.addPotionEffect(new PotionEffect(Potion.poison.id, 1200, 3));
+            player.addPotionEffect(new PotionEffect(Potion.confusion.id, 300, 0));
             player.addPotionEffect(new PotionEffect(Potion.hunger.id, 300, 2));
-            player.addPotionEffect(new PotionEffect(Potion.confusion.id, 180, 0));
         }
     }
 }

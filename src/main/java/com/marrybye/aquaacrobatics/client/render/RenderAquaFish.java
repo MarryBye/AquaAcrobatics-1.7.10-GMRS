@@ -12,6 +12,7 @@ import com.marrybye.aquaacrobatics.client.model.ModelCod;
 import com.marrybye.aquaacrobatics.client.model.ModelPufferfish;
 import com.marrybye.aquaacrobatics.client.model.ModelSalmon;
 import com.marrybye.aquaacrobatics.client.model.ModelTropicalFish;
+import com.marrybye.aquaacrobatics.client.model.ModelTropicalFishB;
 import com.marrybye.aquaacrobatics.common.entity.EntityAquaFish;
 
 public class RenderAquaFish extends RenderLiving {
@@ -30,12 +31,26 @@ public class RenderAquaFish extends RenderLiving {
         new ResourceLocation("aquaacrobatics:textures/entity/fish/tropical_a_pattern_5.png"),
         new ResourceLocation("aquaacrobatics:textures/entity/fish/tropical_a_pattern_6.png") };
 
+    private static final ResourceLocation[] TROPICAL_B_PATTERNS = {
+        new ResourceLocation("aquaacrobatics:textures/entity/fish/tropical_b_pattern_1.png"),
+        new ResourceLocation("aquaacrobatics:textures/entity/fish/tropical_b_pattern_2.png"),
+        new ResourceLocation("aquaacrobatics:textures/entity/fish/tropical_b_pattern_3.png"),
+        new ResourceLocation("aquaacrobatics:textures/entity/fish/tropical_b_pattern_4.png"),
+        new ResourceLocation("aquaacrobatics:textures/entity/fish/tropical_b_pattern_5.png"),
+        new ResourceLocation("aquaacrobatics:textures/entity/fish/tropical_b_pattern_6.png") };
+
+    private static final ResourceLocation TROPICAL_A_TEXTURE = new ResourceLocation(
+        "aquaacrobatics:textures/entity/fish/tropical_a.png");
+    private static final ResourceLocation TROPICAL_B_TEXTURE = new ResourceLocation(
+        "aquaacrobatics:textures/entity/fish/tropical_b.png");
+
     private static final int[] DYE_COLOURS = { 0xF9FFFE, 0xF9801D, 0xC74EBD, 0x3AB3DA, 0xFED83D, 0x80C71F, 0xF38BAA,
         0x474F52, 0x9D9D97, 0x169C9C, 0x8932B8, 0x3C44AA, 0x835432, 0x5E7C16, 0xB02E26, 0x1D1D21 };
 
     private final ModelCod cod = new ModelCod();
     private final ModelSalmon salmon = new ModelSalmon();
     private final ModelTropicalFish tropical = new ModelTropicalFish();
+    private final ModelTropicalFishB tropicalB = new ModelTropicalFishB();
     private final ModelPufferfish puffer = new ModelPufferfish();
 
     public RenderAquaFish() {
@@ -50,7 +65,7 @@ public class RenderAquaFish extends RenderLiving {
                 mainModel = salmon;
                 break;
             case EntityAquaFish.TYPE_TROPICAL:
-                mainModel = tropical;
+                mainModel = fish.isLargeBase() ? tropicalB : tropical;
                 break;
             case EntityAquaFish.TYPE_PUFFERFISH:
                 mainModel = puffer;
@@ -78,16 +93,29 @@ public class RenderAquaFish extends RenderLiving {
                 1.0F);
             super.renderModel(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale);
 
-            int patternIdx = fish.getPatternIndex() % TROPICAL_PATTERNS.length;
-            int patternColour = DYE_COLOURS[fish.getPatternColour() & 15];
-            bindTexture(TROPICAL_PATTERNS[patternIdx]);
-            GL11.glColor4f(
-                ((patternColour >> 16) & 255) / 255.0F,
-                ((patternColour >> 8) & 255) / 255.0F,
-                (patternColour & 255) / 255.0F,
-                1.0F);
-            mainModel.render(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale);
-            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            if (!entity.isInvisible()) {
+                boolean large = fish.isLargeBase();
+                ResourceLocation[] patterns = large ? TROPICAL_B_PATTERNS : TROPICAL_PATTERNS;
+                int patternIdx = fish.getPatternIndex() % patterns.length;
+                int patternColour = DYE_COLOURS[fish.getPatternColour() & 15];
+                bindTexture(patterns[patternIdx]);
+                GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
+                GL11.glPolygonOffset(-1.0F, -2.0F);
+                GL11.glEnable(GL11.GL_BLEND);
+                GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+                GL11.glColor4f(
+                    ((patternColour >> 16) & 255) / 255.0F,
+                    ((patternColour >> 8) & 255) / 255.0F,
+                    (patternColour & 255) / 255.0F,
+                    1.0F);
+                mainModel.render(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale);
+                GL11.glDisable(GL11.GL_BLEND);
+                GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
+                GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            } else {
+                // Invisible tropical fish must not draw the pattern overlay either.
+                GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            }
         } else {
             super.renderModel(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale);
         }
@@ -96,7 +124,11 @@ public class RenderAquaFish extends RenderLiving {
 
     @Override
     protected ResourceLocation getEntityTexture(Entity entity) {
-        return TEXTURES[((EntityAquaFish) entity).getType() & 3];
+        EntityAquaFish fish = (EntityAquaFish) entity;
+        if (fish.getType() == EntityAquaFish.TYPE_TROPICAL) {
+            return fish.isLargeBase() ? TROPICAL_B_TEXTURE : TROPICAL_A_TEXTURE;
+        }
+        return TEXTURES[fish.getType() & 3];
     }
 
     @Override

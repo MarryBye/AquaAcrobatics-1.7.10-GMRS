@@ -8,7 +8,7 @@ public class MorphIntegration {
 
     public static boolean isMorphing(EntityPlayer player) {
 
-        return Api.morphProgress(player.getDisplayName(), player.worldObj.isRemote ? true : false) < 1.0F;
+        return Api.morphProgress(player.getCommandSenderName(), player.worldObj.isRemote) < 1.0F;
 
     }
 

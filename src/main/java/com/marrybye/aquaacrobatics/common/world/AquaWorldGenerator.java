@@ -30,14 +30,16 @@ public class AquaWorldGenerator implements IWorldGenerator {
     public void generate(Random random, int chunkX, int chunkZ, World world, IChunkProvider chunkGenerator,
         IChunkProvider chunkProvider) {
         if (world.provider.dimensionId != 0) return;
-        if (ConfigHandler.oceanConfig == null || !ConfigHandler.oceanConfig.generateOceans) return;
 
         int centerX = chunkX * 16 + 8;
         int centerZ = chunkZ * 16 + 8;
         long seed = world.getSeed();
         BiomeGenBase biome = world.getBiomeGenForCoords(centerX, centerZ);
+        if (ConfigHandler.OceanConfig.generateMangroveSwamps && AquaBiomes.isMangroveSwamp(biome)) {
+            WorldGenMangroveTree.generateChunk(world, random, chunkX, chunkZ);
+        }
+        if (!ConfigHandler.OceanConfig.generateOceans) return;
         boolean isOcean = AquaBiomes.isOcean(biome);
-        boolean isBeach = AquaBiomes.isBeach(biome);
         boolean deepOcean = AquaBiomes.isDeep(biome);
 
         if (isOcean) {
@@ -47,36 +49,42 @@ public class AquaWorldGenerator implements IWorldGenerator {
 
         // Structure methods check the biome at the structure origin themselves. They must also run in non-ocean
         // slices so multi-chunk monuments, wrecks, and ruins never lose slices near coasts.
-        if (ConfigHandler.oceanConfig.generateMonuments) {
+        if (ConfigHandler.OceanConfig.generateMonuments) {
             WorldGenMonument.tryGenerate(world, random, chunkX, chunkZ);
         }
-        if (ConfigHandler.oceanConfig.generateOceanRuins) {
+        if (ConfigHandler.OceanConfig.generateOceanRuins) {
             WorldGenOceanRuins.tryGenerate(world, random, chunkX, chunkZ);
             WorldGenShipwreck.tryGenerate(world, random, chunkX, chunkZ);
         }
 
+        if (ConfigHandler.OceanConfig.generateOceanRuins && AquaBiomes.isBeach(biome)) {
+            WorldGenBuriedTreasure.tryGenerate(world, random, chunkX, chunkZ);
+        }
+
         if (isOcean) {
-            if (ConfigHandler.oceanConfig.generateUnderwaterMagma) {
+            if (ConfigHandler.OceanConfig.generateUnderwaterMagma) {
                 WorldGenUnderwaterMagma.generate(world, random, chunkX, chunkZ, deepOcean);
             }
 
             boolean frozen = AquaBiomes.isFrozen(biome, seed, centerX, centerZ);
-            if (!frozen) {
+            if (frozen) {
+                WorldGenIceberg.generate(world, random, chunkX, chunkZ);
+            } else {
                 boolean warmReef = AquaBiomes.isWarmReef(biome, seed, centerX, centerZ);
                 boolean lukewarm = !warmReef && AquaBiomes.isLukewarm(biome, seed, centerX, centerZ);
 
                 if (warmReef) {
-                    if (ConfigHandler.oceanConfig.generateCoral) {
+                    if (ConfigHandler.OceanConfig.generateCoral) {
                         WorldGenCoral.generate(world, random, chunkX, chunkZ);
                     }
-                    if (ConfigHandler.oceanConfig.generateSeagrass) {
+                    if (ConfigHandler.OceanConfig.generateSeagrass) {
                         WorldGenSeagrass.generate(world, random, chunkX, chunkZ, 64, 0.3F);
                     }
                 } else {
-                    if (ConfigHandler.oceanConfig.generateKelp) {
+                    if (ConfigHandler.OceanConfig.generateKelp) {
                         WorldGenKelp.generate(world, random, chunkX, chunkZ, lukewarm);
                     }
-                    if (ConfigHandler.oceanConfig.generateSeagrass) {
+                    if (ConfigHandler.OceanConfig.generateSeagrass) {
                         int sgCount = lukewarm ? 64 : (deepOcean ? 48 : 40);
                         float tallChance = deepOcean ? 0.5F : 0.3F;
                         WorldGenSeagrass.generate(world, random, chunkX, chunkZ, sgCount, tallChance);

@@ -20,6 +20,13 @@ public final class ModItems {
     public static Item kelp;
     public static Item seagrass;
     public static Item seaPickle;
+    public static Item mangrovePropagule;
+    public static Item codBucket;
+    public static Item salmonBucket;
+    public static Item pufferfishBucket;
+    public static Item tropicalFishBucket;
+    public static Item mangroveDoor;
+    public static Item treasureMap;
 
     private ModItems() {}
 
@@ -51,5 +58,21 @@ public final class ModItems {
         kelp = Item.getItemFromBlock(ModBlocks.kelp);
         seagrass = Item.getItemFromBlock(ModBlocks.seagrass);
         seaPickle = Item.getItemFromBlock(ModBlocks.seaPickle);
+        mangrovePropagule = Item.getItemFromBlock(ModBlocks.mangrovePropagule);
+
+        codBucket = new ItemFishBucket(com.marrybye.aquaacrobatics.common.entity.EntityAquaFish.TYPE_COD);
+        GameRegistry.registerItem(codBucket, ItemFishBucket.NAMES[0]);
+        salmonBucket = new ItemFishBucket(com.marrybye.aquaacrobatics.common.entity.EntityAquaFish.TYPE_SALMON);
+        GameRegistry.registerItem(salmonBucket, ItemFishBucket.NAMES[1]);
+        pufferfishBucket = new ItemFishBucket(com.marrybye.aquaacrobatics.common.entity.EntityAquaFish.TYPE_PUFFERFISH);
+        GameRegistry.registerItem(pufferfishBucket, ItemFishBucket.NAMES[2]);
+        tropicalFishBucket = new ItemFishBucket(com.marrybye.aquaacrobatics.common.entity.EntityAquaFish.TYPE_TROPICAL);
+        GameRegistry.registerItem(tropicalFishBucket, ItemFishBucket.NAMES[3]);
+
+        mangroveDoor = new ItemMangroveDoor();
+        GameRegistry.registerItem(mangroveDoor, "mangrove_door");
+
+        treasureMap = new ItemTreasureMap();
+        GameRegistry.registerItem(treasureMap, "treasure_map");
     }
 }

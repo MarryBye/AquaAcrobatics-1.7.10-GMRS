@@ -2,6 +2,9 @@ package com.marrybye.aquaacrobatics.network;
 
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import com.marrybye.aquaacrobatics.AquaAcrobatics;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -14,7 +17,9 @@ import cpw.mods.fml.common.gameevent.TickEvent;
  */
 public final class ServerTaskQueue {
 
+    private static final int MAX_QUEUE_SIZE = 4096;
     private static final Queue<Runnable> TASKS = new ConcurrentLinkedQueue<>();
+    private static final AtomicInteger SIZE = new AtomicInteger();
     private static boolean registered;
 
     private ServerTaskQueue() {}
@@ -33,8 +38,19 @@ public final class ServerTaskQueue {
     }
 
     public static void schedule(Runnable task) {
-
+        if (task == null) return;
+        int size = SIZE.incrementAndGet();
+        if (size > MAX_QUEUE_SIZE) {
+            SIZE.decrementAndGet();
+            AquaAcrobatics.LOGGER.warn("Dropping scheduled server task: queue limit {} reached.", MAX_QUEUE_SIZE);
+            return;
+        }
         TASKS.add(task);
+    }
+
+    public static void clear() {
+        TASKS.clear();
+        SIZE.set(0);
     }
 
     public static class Handler {
@@ -49,8 +65,12 @@ public final class ServerTaskQueue {
 
             Runnable task;
             while ((task = TASKS.poll()) != null) {
-
-                task.run();
+                SIZE.decrementAndGet();
+                try {
+                    task.run();
+                } catch (Throwable t) {
+                    AquaAcrobatics.LOGGER.error("Error while running a scheduled server task", t);
+                }
             }
         }
     }

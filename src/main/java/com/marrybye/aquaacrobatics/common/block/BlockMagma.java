@@ -22,7 +22,7 @@ public class BlockMagma extends Block {
         setHardness(0.5F);
         setResistance(0.5F);
         setStepSound(soundTypeStone);
-        setLightLevel(0.3F);
+        setLightLevel(0.2F);
         setTickRandomly(true);
     }
 

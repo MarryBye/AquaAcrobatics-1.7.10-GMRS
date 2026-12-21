@@ -79,7 +79,13 @@ public class RenderGuardian extends RenderLiving {
         float xRot = (float) Math.acos(beamVec.yCoord);
         float yRot = (float) (Math.PI / 2.0D) - (float) Math.atan2(beamVec.zCoord, beamVec.xCoord);
 
+        float savedBrightnessX = OpenGlHelper.lastBrightnessX;
+        float savedBrightnessY = OpenGlHelper.lastBrightnessY;
+        boolean blendWasEnabled = GL11.glIsEnabled(GL11.GL_BLEND);
+
         GL11.glPushMatrix();
+        GL11.glPushAttrib(
+            GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT | GL11.GL_DEPTH_BUFFER_BIT);
         GL11.glTranslated(x, y + eyeHeight, z);
         GL11.glRotatef(yRot * (180.0F / (float) Math.PI), 0.0F, 1.0F, 0.0F);
         GL11.glRotatef(xRot * (180.0F / (float) Math.PI), 1.0F, 0.0F, 0.0F);
@@ -91,6 +97,7 @@ public class RenderGuardian extends RenderLiving {
         GL11.glDisable(GL11.GL_CULL_FACE);
         GL11.glDisable(GL11.GL_BLEND);
         GL11.glDepthMask(true);
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
         OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240.0F, 240.0F);
 
         float rot = timeInTicks * 0.05F * -1.5F;
@@ -142,8 +149,14 @@ public class RenderGuardian extends RenderLiving {
         tess.addVertexWithUV(wsx, length, wsz, 0.5D, vBase);
         tess.draw();
 
-        GL11.glEnable(GL11.GL_CULL_FACE);
-        GL11.glEnable(GL11.GL_LIGHTING);
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        GL11.glPopAttrib();
         GL11.glPopMatrix();
+        OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, savedBrightnessX, savedBrightnessY);
+        if (blendWasEnabled) {
+            GL11.glEnable(GL11.GL_BLEND);
+        } else {
+            GL11.glDisable(GL11.GL_BLEND);
+        }
     }
 }

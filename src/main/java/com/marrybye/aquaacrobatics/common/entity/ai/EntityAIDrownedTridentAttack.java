@@ -72,7 +72,7 @@ public class EntityAIDrownedTridentAttack extends EntityAIBase {
         if (canSee) {
             this.seeTime++;
         } else {
-            this.seeTime = 0;
+            this.seeTime--;
         }
 
         if (distSq <= this.maxDistanceSq && this.seeTime >= 5) {

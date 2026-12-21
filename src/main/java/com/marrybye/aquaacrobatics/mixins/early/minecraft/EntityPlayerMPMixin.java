@@ -28,10 +28,6 @@ public abstract class EntityPlayerMPMixin extends EntityPlayer {
 
         // super method is never called where this is set in vanilla
         ((IPlayerResizeable) this).setPose(Pose.DYING);
-        // temp fix just don't fucking do that because it keeps breaking everything with other mods
-        // this.setSize(0.6F, 1.8F);
-        // setsize might cause illegal stance actually
-
     }
 
     @Override

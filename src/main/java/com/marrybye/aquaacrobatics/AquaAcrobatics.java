@@ -3,6 +3,8 @@ package com.marrybye.aquaacrobatics;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.marrybye.aquaacrobatics.config.ConfigHandler;
+
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.SidedProxy;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
@@ -15,11 +17,9 @@ import cpw.mods.fml.common.event.FMLPreInitializationEvent;
     modid = AquaAcrobatics.MODID,
     name = AquaAcrobatics.NAME,
     version = AquaAcrobatics.VERSION,
-    dependencies = "required-after:unimixins;" + "required-after:gtnhlib@[0.12.17,);"
-        + "required-after:mbui;required-after:worldclimatecontroller",
+    dependencies = "required-after:unimixins;required-after:mbui",
     guiFactory = "com.marrybye.aquaacrobatics.client.AquaGuiFactory",
-    acceptedMinecraftVersions = "[1.7.10]",
-    acceptableRemoteVersions = "*")
+    acceptedMinecraftVersions = "[1.7.10]")
 public class AquaAcrobatics {
 
     public static final String MODID = "aquaacrobatics";
@@ -39,6 +39,12 @@ public class AquaAcrobatics {
     @SidedProxy(clientSide = CLIENT_PROXY, serverSide = COMMON_PROXY)
     private static CommonProxy proxy;
 
+    public static void debug(String message, Object... args) {
+        if (ConfigHandler.enableDebugLogging) {
+            LOGGER.info("[debug] " + message, args);
+        }
+    }
+
     @Mod.EventHandler
     public void onPreInit(final FMLPreInitializationEvent evt) {
         proxy.onPreInit(evt);
@@ -57,6 +63,12 @@ public class AquaAcrobatics {
     @Mod.EventHandler
     public void onMappings(FMLModIdMappingEvent evt) {
         proxy.onMappings();
+    }
+
+    @Mod.EventHandler
+    public void onServerStopping(cpw.mods.fml.common.event.FMLServerStoppingEvent evt) {
+        com.marrybye.aquaacrobatics.network.ServerTaskQueue.clear();
+        com.marrybye.aquaacrobatics.common.fluid.FluidlogManager.clearServerState();
     }
 
 }

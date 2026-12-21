@@ -651,6 +651,14 @@
                                                     }
                                                 ]
                                  },
+    "block.wet_sponge.dries":  {
+                                   "category":  "block",
+                                   "sounds":  [
+                                                  "block/sponge/absorb1",
+                                                  "block/sponge/absorb2",
+                                                  "block/sponge/absorb3"
+                                              ]
+                               },
     "block.sponge.absorb":  {
                                 "category":  "block",
                                 "sounds":  [
@@ -679,6 +687,22 @@
                                             "item/bucket/fill3"
                                         ]
                          },
+    "item.bucket.empty_fish":  {
+                                  "category":  "neutral",
+                                  "sounds":  [
+                                                 "item/bucket/empty1",
+                                                 "item/bucket/empty2",
+                                                 "item/bucket/empty3"
+                                             ]
+                              },
+    "item.bucket.fill_fish":  {
+                                 "category":  "neutral",
+                                 "sounds":  [
+                                                "item/bucket/fill1",
+                                                "item/bucket/fill2",
+                                                "item/bucket/fill3"
+                                            ]
+                             },
     "item.trident.hit":  {
                              "category":  "player",
                              "sounds":  [

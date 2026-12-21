@@ -20,6 +20,7 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.world.World;
 
 import com.marrybye.aquaacrobatics.AquaAcrobatics;
+import com.marrybye.aquaacrobatics.common.block.BlockBubbleColumn;
 import com.marrybye.aquaacrobatics.common.block.ModBlocks;
 import com.marrybye.aquaacrobatics.common.fluid.FluidlogManager;
 
@@ -278,6 +279,7 @@ public final class ModernStructureTemplate {
         List<int[]> markerPositions = null;
         List<String> markerNames = null;
         List<int[]> chestPositions = null;
+        List<int[]> magmaPositions = null;
 
         // Pass 1: place all solid/structure blocks first so marker callbacks always see the completed blocks beneath.
         for (Entry entry : entries) {
@@ -339,14 +341,25 @@ public final class ModernStructureTemplate {
                     FluidlogManager.setWaterloggedWorldgen(world, wx, wy, wz);
                 }
                 if (underwater && wy < seaLevel - 1 && "minecraft:magma_block".equals(state.name)) {
-                    for (int by = wy + 1; by < seaLevel; by++) {
-                        if (!OceanBlockPlacer.isWaterLoaded(world, wx, by, wz)) break;
-                        OceanBlockPlacer.setBlockFast(world, wx, by, wz, ModBlocks.bubbleColumn, 0);
-                    }
+                    if (magmaPositions == null) magmaPositions = new ArrayList<>();
+                    magmaPositions.add(new int[] { wx, wy, wz });
                 }
                 if (mapped.block == Blocks.chest && markerHandler != null) {
                     if (chestPositions == null) chestPositions = new ArrayList<>();
                     chestPositions.add(new int[] { wx, wy, wz });
+                }
+            }
+        }
+
+        // Pass 1b: populate bubble columns only after all template blocks are placed, so an overwritten magma
+        // cell never leaves a stale column behind. Magma creates a downward (drag down) column in 26.4.
+        if (magmaPositions != null) {
+            for (int[] mpos : magmaPositions) {
+                if (!BlockBubbleColumn.isBubbleDownSource(world.getBlock(mpos[0], mpos[1], mpos[2]))) continue;
+                for (int by = mpos[1] + 1; by < seaLevel; by++) {
+                    if (!OceanBlockPlacer.isWaterLoaded(world, mpos[0], by, mpos[2])) break;
+                    OceanBlockPlacer
+                        .setBlockFast(world, mpos[0], by, mpos[2], ModBlocks.bubbleColumn, BlockBubbleColumn.DOWN);
                 }
             }
         }
@@ -599,6 +612,11 @@ public final class ModernStructureTemplate {
         else meta = 3;
         if ("true".equals(st.prop("open", "false"))) meta |= 4;
         return meta;
+    }
+
+    /** Chest metadata for a marker-created chest at the given template rotation (base facing north). */
+    public static int chestMetaForRotation(int rotation) {
+        return chestFacingMeta(rotateFacing("north", rotation & 3));
     }
 
     private static int chestFacingMeta(String facing) {

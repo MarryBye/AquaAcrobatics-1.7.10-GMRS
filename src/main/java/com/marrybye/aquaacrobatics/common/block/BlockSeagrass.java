@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Random;
 
 import net.minecraft.block.Block;
+import net.minecraft.block.IGrowable;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.creativetab.CreativeTabs;
@@ -26,7 +27,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 /**
  * Seagrass. Metadata 0 is the single block, 1 the lower and 2 the upper half of tall seagrass.
  */
-public class BlockSeagrass extends Block implements IWaterCellBlock, IShearable {
+public class BlockSeagrass extends Block implements IWaterCellBlock, IShearable, IGrowable {
 
     @SideOnly(Side.CLIENT)
     private IIcon singleIcon;
@@ -63,6 +64,12 @@ public class BlockSeagrass extends Block implements IWaterCellBlock, IShearable 
     }
 
     @Override
+    public boolean canRenderInPass(int pass) {
+        // Cutout plant geometry renders in pass 0; the surrounding water volume renders in pass 1.
+        return pass == 0 || pass == 1;
+    }
+
+    @Override
     public AxisAlignedBB getCollisionBoundingBoxFromPool(World world, int x, int y, int z) {
         return null;
     }
@@ -74,11 +81,22 @@ public class BlockSeagrass extends Block implements IWaterCellBlock, IShearable 
 
     @Override
     public boolean canBlockStay(World world, int x, int y, int z) {
-        if (!WaterHelper.isTouchingWater(world, x, y, z)) return false;
+        Block current = world.getBlock(x, y, z);
+        if (current != this && current.getMaterial() != Material.water) return false;
+        int meta = current == this ? world.getBlockMetadata(x, y, z) : 0;
         Block below = world.getBlock(x, y - 1, z);
-        if (below == this) {
-            return world.getBlockMetadata(x, y, z) == 2 && world.getBlockMetadata(x, y - 1, z) == 1;
+        if (meta == 2) {
+            // Upper half of tall seagrass: must stay on a matching lower half.
+            return below == this && (world.getBlockMetadata(x, y - 1, z) & 15) == 1;
         }
+        if (meta == 1) {
+            // Lower half of tall seagrass: the upper half must still exist.
+            if (world.getBlock(x, y + 1, z) != this) return false;
+            if ((world.getBlockMetadata(x, y + 1, z) & 15) != 2) return false;
+        } else if (!WaterHelper.isTouchingWater(world, x, y, z)) {
+            return false;
+        }
+        if (below == this) return false;
         return below == Blocks.sand || below == Blocks.dirt
             || below == Blocks.gravel
             || below == Blocks.clay
@@ -115,8 +133,29 @@ public class BlockSeagrass extends Block implements IWaterCellBlock, IShearable 
     @Override
     public ArrayList<ItemStack> onSheared(ItemStack item, IBlockAccess world, int x, int y, int z, int fortune) {
         ArrayList<ItemStack> ret = new ArrayList<ItemStack>();
-        ret.add(new ItemStack(ModItems.seagrass, 1, 0));
+        int count = (world.getBlockMetadata(x, y, z) & 7) == 0 ? 1 : 2;
+        ret.add(new ItemStack(ModItems.seagrass, count, 0));
         return ret;
+    }
+
+    @Override
+    public boolean func_149851_a(World world, int x, int y, int z, boolean isClient) {
+        if ((world.getBlockMetadata(x, y, z) & 15) != 0) return false;
+        Block above = world.getBlock(x, y + 1, z);
+        return above.getMaterial() == Material.water && (above == Blocks.water || above == Blocks.flowing_water)
+            && world.getBlockMetadata(x, y + 1, z) == 0;
+    }
+
+    @Override
+    public boolean func_149852_a(World world, Random random, int x, int y, int z) {
+        return true;
+    }
+
+    @Override
+    public void func_149853_b(World world, Random random, int x, int y, int z) {
+        if (!func_149851_a(world, x, y, z, false)) return;
+        world.setBlock(x, y, z, this, 1, 2);
+        world.setBlock(x, y + 1, z, this, 2, 2);
     }
 
     @Override

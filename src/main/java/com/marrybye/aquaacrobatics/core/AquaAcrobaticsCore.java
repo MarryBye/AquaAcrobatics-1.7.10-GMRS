@@ -18,15 +18,8 @@ import cpw.mods.fml.relauncher.IFMLLoadingPlugin;
 @IFMLLoadingPlugin.MCVersion("1.7.10")
 public class AquaAcrobaticsCore implements IFMLLoadingPlugin, IEarlyMixinLoader {
 
-    public static final String MODID = AquaAcrobatics.MODID;
     public static final String NAME = AquaAcrobatics.NAME + " Transformer";
-    public static final String VERSION = AquaAcrobatics.VERSION;
     public static final Logger LOGGER = LogManager.getLogger(AquaAcrobaticsCore.NAME);
-    private static Boolean isDevEnv;
-
-    public static boolean isDevEnv() {
-        return isDevEnv;
-    }
 
     @Override
     public String getMixinConfig() {
@@ -54,9 +47,7 @@ public class AquaAcrobaticsCore implements IFMLLoadingPlugin, IEarlyMixinLoader 
     }
 
     @Override
-    public void injectData(Map<String, Object> data) {
-        isDevEnv = !(boolean) data.get("runtimeDeobfuscationEnabled");
-    }
+    public void injectData(Map<String, Object> data) {}
 
     @Override
     public String getAccessTransformerClass() {

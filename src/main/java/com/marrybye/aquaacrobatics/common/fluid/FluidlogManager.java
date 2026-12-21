@@ -1,5 +1,6 @@
 package com.marrybye.aquaacrobatics.common.fluid;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -75,18 +76,13 @@ public final class FluidlogManager {
     private static final Queue<ClientUpdate> CLIENT_UPDATES = new ConcurrentLinkedQueue<>();
     /** Pending flow ticks per dimension, keyed by block key. */
     private static final Map<Integer, Map<Long, Long>> SCHEDULED_TICKS = new ConcurrentHashMap<>();
-    private static final java.util.Map<World, FluidlogData> SERVER_CACHE = java.util.Collections
+    private static final Map<World, FluidlogData> SERVER_CACHE = java.util.Collections
         .synchronizedMap(new java.util.WeakHashMap<>());
-    private static volatile World lastServerWorld;
-    private static volatile FluidlogData lastServerData;
-    private static volatile World lastClientWorld;
-    private static volatile int lastClientDim = Integer.MIN_VALUE;
-    private static volatile FluidlogData lastClientData;
+    private static volatile ServerSnapshot lastServerSnapshot;
+    private static volatile ClientSnapshot lastClientSnapshot;
     private static volatile boolean extrasParsed;
 
     private FluidlogManager() {}
-
-    public static void init() {}
 
     public static void resetExtras() {
         extrasParsed = false;
@@ -95,39 +91,35 @@ public final class FluidlogManager {
     }
 
     public static boolean enabled() {
-        return ConfigHandler.fluidlogConfig == null || ConfigHandler.fluidlogConfig.enabled;
+        return ConfigHandler.FluidlogConfig.enabled;
     }
 
     public static FluidlogData getData(World world) {
         if (world.isRemote) {
             int dimId = world.provider != null ? world.provider.dimensionId : 0;
-            if (world == lastClientWorld && dimId == lastClientDim) {
-                FluidlogData cached = lastClientData;
+            ClientSnapshot snapshot = lastClientSnapshot;
+            if (snapshot != null && snapshot.worldRef.get() == world && snapshot.dimId == dimId) {
+                FluidlogData cached = snapshot.data;
                 if (cached != null) return cached;
             }
-            if (world != lastClientWorld) {
-                synchronized (FluidlogManager.class) {
-                    if (world != lastClientWorld) {
-                        CLIENT_DATA.clear();
-                        lastClientWorld = world;
-                        lastClientDim = Integer.MIN_VALUE;
-                        lastClientData = null;
-                    }
+            synchronized (FluidlogManager.class) {
+                snapshot = lastClientSnapshot;
+                if (snapshot == null || snapshot.worldRef.get() != world) {
+                    CLIENT_DATA.clear();
                 }
+                FluidlogData data = CLIENT_DATA.computeIfAbsent(dimId, id -> new FluidlogData(DATA_NAME));
+                lastClientSnapshot = new ClientSnapshot(world, dimId, data);
+                return data;
             }
-            FluidlogData data = CLIENT_DATA.computeIfAbsent(dimId, id -> new FluidlogData(DATA_NAME));
-            lastClientDim = dimId;
-            lastClientData = data;
-            return data;
         }
-        if (world == lastServerWorld) {
-            FluidlogData cached = lastServerData;
+        ServerSnapshot snapshot = lastServerSnapshot;
+        if (snapshot != null && snapshot.worldRef.get() == world) {
+            FluidlogData cached = snapshot.data;
             if (cached != null) return cached;
         }
         FluidlogData cached = SERVER_CACHE.get(world);
         if (cached != null) {
-            lastServerWorld = world;
-            lastServerData = cached;
+            lastServerSnapshot = new ServerSnapshot(world, cached);
             return cached;
         }
         MapStorage storage = world.perWorldStorage;
@@ -140,8 +132,7 @@ public final class FluidlogManager {
             storage.setData(DATA_NAME, data);
         }
         SERVER_CACHE.put(world, data);
-        lastServerWorld = world;
-        lastServerData = data;
+        lastServerSnapshot = new ServerSnapshot(world, data);
         return data;
     }
 
@@ -169,13 +160,27 @@ public final class FluidlogManager {
     }
 
     /**
-     * Chunk rendering and entity code usually receive a {@link IBlockAccess}, not a {@link World}.
+     * Chunk rendering and entity code usually receive a {@link IBlockAccess}, not a {@link World}. Extract the world
+     * from ChunkCache so server threads always read their own world data, and only fall back to the client world from
+     * the client thread itself.
      */
     public static int getWaterLevel(IBlockAccess access, int x, int y, int z) {
-        if (access instanceof World) return getWaterLevel((World) access, x, y, z);
-        if (!cpw.mods.fml.relauncher.FMLLaunchHandler.side()
+        if (access == null) return -1;
+        World world = worldFrom(access);
+        if (world != null) return getWaterLevel(world, x, y, z);
+        if (!cpw.mods.fml.common.FMLCommonHandler.instance()
+            .getEffectiveSide()
             .isClient()) return -1;
         return com.marrybye.aquaacrobatics.client.FluidlogClientAccess.getWaterLevel(access, x, y, z);
+    }
+
+    private static World worldFrom(IBlockAccess access) {
+        if (access instanceof World) return (World) access;
+        if (access instanceof net.minecraft.world.ChunkCache) {
+            return ((com.marrybye.aquaacrobatics.mixins.early.minecraft.accessor.ChunkCacheAccessor) access)
+                .aqua$getWorldObj();
+        }
+        return null;
     }
 
     /**
@@ -265,10 +270,11 @@ public final class FluidlogManager {
     }
 
     /**
-     * Queues a client update received on the network thread. Updates are applied from the client tick.
+     * Queues a batch client update received on the network thread. Updates are applied from the client tick.
      */
-    public static void queueClientUpdate(int x, int y, int z, int level) {
-        CLIENT_UPDATES.add(new ClientUpdate(x, y, z, level));
+    public static void queueClientUpdate(int dimensionId, int chunkX, int chunkZ, int[] positions, byte[] levels) {
+        if (positions == null || levels == null || positions.length != levels.length) return;
+        CLIENT_UPDATES.add(new ClientUpdate(dimensionId, chunkX, chunkZ, positions, levels));
     }
 
     /**
@@ -283,10 +289,54 @@ public final class FluidlogManager {
      */
     public static void applyClientUpdates(World world) {
         if (world == null || !world.isRemote) return;
+        int currentDim = world.provider != null ? world.provider.dimensionId : 0;
         ClientUpdate update;
         while ((update = CLIENT_UPDATES.poll()) != null) {
-            setWaterLevel(world, update.x, update.y, update.z, update.level);
+            if (update.dimensionId != currentDim) continue;
+            for (int i = 0; i < update.positions.length; i++) {
+                int packed = update.positions[i];
+                int x = (update.chunkX << 4) + (packed & 15);
+                int z = (update.chunkZ << 4) + ((packed >> 4) & 15);
+                int y = (packed >> 8) & 255;
+                int level = update.levels[i] == -1 ? -1 : update.levels[i] & 0xFF;
+                if (level < -1 || level > 15) continue;
+                setWaterLevel(world, x, y, z, level);
+            }
         }
+    }
+
+    public static void onWorldUnload(World world) {
+        if (world == null) return;
+        if (world.isRemote) {
+            CLIENT_UPDATES.clear();
+            synchronized (FluidlogManager.class) {
+                ClientSnapshot snapshot = lastClientSnapshot;
+                if (snapshot == null || snapshot.worldRef.get() == world) {
+                    CLIENT_DATA.clear();
+                    lastClientSnapshot = null;
+                }
+            }
+            return;
+        }
+        int dimId = world.provider != null ? world.provider.dimensionId : 0;
+        synchronized (SERVER_CACHE) {
+            SERVER_CACHE.remove(world);
+        }
+        ServerSnapshot snapshot = lastServerSnapshot;
+        if (snapshot == null || snapshot.worldRef.get() == world) {
+            lastServerSnapshot = null;
+        }
+        SCHEDULED_TICKS.remove(dimId);
+        CLEANUP_CURSORS.remove(dimId);
+    }
+
+    public static void clearServerState() {
+        synchronized (SERVER_CACHE) {
+            SERVER_CACHE.clear();
+        }
+        lastServerSnapshot = null;
+        SCHEDULED_TICKS.clear();
+        CLEANUP_CURSORS.clear();
     }
 
     public static void setWaterlogged(World world, int x, int y, int z, boolean waterlogged) {
@@ -302,13 +352,56 @@ public final class FluidlogManager {
         getData(world).setLevel(FluidlogData.key(x, y, z), 0);
     }
 
+    /** World-generation helper: silently drops a waterlog entry when a fluidlogged worldgen block is replaced. */
+    public static void clearWaterloggedWorldgen(World world, int x, int y, int z) {
+        if (!enabled() || world == null || world.isRemote) return;
+        getData(world).remove(FluidlogData.key(x, y, z));
+    }
+
     public static void syncChunkTo(EntityPlayerMP player, int chunkX, int chunkZ) {
         if (!enabled() || NetworkHandler.INSTANCE == null || player == null || player.worldObj == null) return;
         Map<Long, Byte> entries = getData(player.worldObj).chunkEntries(chunkX, chunkZ);
         if (entries.isEmpty()) return;
+        int dimId = player.worldObj.provider != null ? player.worldObj.provider.dimensionId : 0;
+        int remaining = entries.size();
+        int[] positions = null;
+        byte[] levels = null;
+        int index = 0;
         for (Map.Entry<Long, Byte> entry : entries.entrySet()) {
+            if (positions == null || index == positions.length) {
+                if (positions != null) {
+                    NetworkHandler.INSTANCE
+                        .sendTo(new PacketFluidlog(dimId, chunkX, chunkZ, positions, levels), player);
+                    remaining -= index;
+                }
+                int capacity = Math.min(PacketFluidlog.MAX_ENTRIES, remaining);
+                positions = new int[capacity];
+                levels = new byte[capacity];
+                index = 0;
+            }
             long key = entry.getKey();
-            send(player, FluidlogData.x(key), FluidlogData.y(key), FluidlogData.z(key), entry.getValue() & 0xFF);
+            int localX = FluidlogData.x(key) & 15;
+            int localZ = FluidlogData.z(key) & 15;
+            int y = FluidlogData.y(key) & 255;
+            int level = entry.getValue() & 0xFF;
+            if (level > 15) level = 0;
+            positions[index] = localX | (localZ << 4) | (y << 8);
+            levels[index] = (byte) level;
+            index++;
+        }
+        if (positions != null && index > 0) {
+            if (index == positions.length) {
+                NetworkHandler.INSTANCE.sendTo(new PacketFluidlog(dimId, chunkX, chunkZ, positions, levels), player);
+            } else {
+                NetworkHandler.INSTANCE.sendTo(
+                    new PacketFluidlog(
+                        dimId,
+                        chunkX,
+                        chunkZ,
+                        java.util.Arrays.copyOf(positions, index),
+                        java.util.Arrays.copyOf(levels, index)),
+                    player);
+            }
         }
     }
 
@@ -319,6 +412,20 @@ public final class FluidlogManager {
     public static void preMarkWaterlogged(World world, int x, int y, int z, int level) {
         if (!enabled() || world == null) return;
         getData(world).setLevel(FluidlogData.key(x, y, z), level);
+    }
+
+    /**
+     * Restores a fluid-log entry to its previous state without notifying clients. Used to roll back the speculative
+     * pre-mark when the block write itself fails.
+     */
+    public static void restoreWaterlogged(World world, int x, int y, int z, int level) {
+        if (!enabled() || world == null) return;
+        long key = FluidlogData.key(x, y, z);
+        if (level < 0) {
+            getData(world).remove(key);
+        } else {
+            getData(world).setLevel(key, level);
+        }
     }
 
     /**
@@ -336,7 +443,7 @@ public final class FluidlogManager {
             int nz = z + d[1];
             if (!world.blockExists(nx, y, nz)) continue;
             Block nb = world.getBlock(nx, y, nz);
-            if (nb instanceof com.marrybye.aquaacrobatics.common.block.IWaterCellBlock) {
+            if (isWaterCellSource(world, nx, y, nz, nb)) {
                 horizSources++;
                 hasCustomWaterNeighbor = true;
             } else if ((nb == Blocks.water || nb == Blocks.flowing_water) && world.getBlockMetadata(nx, y, nz) == 0) {
@@ -347,7 +454,7 @@ public final class FluidlogManager {
             }
         }
         boolean aboveIsCustomWater = y < 254 && world.blockExists(x, y + 1, z)
-            && world.getBlock(x, y + 1, z) instanceof com.marrybye.aquaacrobatics.common.block.IWaterCellBlock;
+            && isWaterCellSource(world, x, y + 1, z, world.getBlock(x, y + 1, z));
         if (!hasCustomWaterNeighbor && !aboveIsCustomWater) return;
 
         if (horizSources >= 2) {
@@ -357,11 +464,17 @@ public final class FluidlogManager {
         }
     }
 
+    private static boolean isWaterCellSource(World world, int x, int y, int z, Block block) {
+        if (!(block instanceof com.marrybye.aquaacrobatics.common.block.IWaterCellBlock)) return false;
+        return block.getMaterial() == Material.water || getWaterLevel(world, x, y, z) == 0;
+    }
+
     /**
      * Stores the liquid metadata for a waterloggable block. A negative level removes the water.
      */
     public static void setWaterLevel(World world, int x, int y, int z, int level) {
         if (!enabled()) return;
+        if (level < -1 || level > 15) return;
         if (!world.isRemote && level >= 0 && !isFluidloggable(world.getBlock(x, y, z))) return;
         long key = FluidlogData.key(x, y, z);
         FluidlogData data = getData(world);
@@ -432,7 +545,7 @@ public final class FluidlogManager {
     private static boolean computeFluidloggable(Block block) {
         Material material = block.getMaterial();
         if (material == Material.water || material == Material.lava) return false;
-        if (block == Blocks.double_stone_slab || block == Blocks.double_wooden_slab) return false;
+        if (block instanceof BlockSlab && block.isOpaqueCube()) return false;
 
         // Vanilla blocks that hold water in Java Edition (plus requested underwater decor/redstone blocks).
         if (block instanceof BlockSlab || block instanceof BlockStairs
@@ -483,6 +596,12 @@ public final class FluidlogManager {
         if (!block.getMaterial()
             .isSolid()) return false;
         if (block.renderAsNormalBlock()) return false;
+        if (block == Blocks.glass || block == Blocks.stained_glass
+            || block == Blocks.ice
+            || block == Blocks.packed_ice
+            || block == Blocks.mob_spawner
+            || block == Blocks.beacon) return false;
+        if (block.hasTileEntity(0)) return false;
         return !(block instanceof BlockBush || block instanceof BlockCactus
             || block instanceof BlockCake
             || block instanceof BlockCarpet
@@ -499,21 +618,21 @@ public final class FluidlogManager {
             || block instanceof BlockReed
             || block instanceof BlockLilyPad
             || block instanceof BlockSnow
-            || block instanceof BlockWeb);
+            || block instanceof BlockWeb
+            || block instanceof net.minecraft.block.BlockBed
+            || block instanceof net.minecraft.block.BlockFlowerPot
+            || block instanceof net.minecraft.block.BlockBrewingStand
+            || block instanceof net.minecraft.block.BlockDaylightDetector
+            || block instanceof net.minecraft.block.BlockHopper);
     }
 
     private static void parseExtras() {
         if (extrasParsed) return;
         extrasParsed = true;
-        if (ConfigHandler.fluidlogConfig == null) return;
-        for (String name : ConfigHandler.fluidlogConfig.extraBlocks) {
+        for (String name : ConfigHandler.FluidlogConfig.extraBlocks) {
             if (name != null && !name.trim()
                 .isEmpty()) EXTRA_BLOCKS.add(name.trim());
         }
-    }
-
-    public static Set<Long> getPositions(World world) {
-        return getData(world).positions();
     }
 
     public static boolean isAnyWaterloggedInAABB(World world, AxisAlignedBB box) {
@@ -680,54 +799,64 @@ public final class FluidlogManager {
         scheduled.compute(key, (ignored, previous) -> previous == null ? due : Math.min(previous, due));
     }
 
-    public static void syncTo(EntityPlayerMP player) {
-        if (!enabled() || NetworkHandler.INSTANCE == null) return;
-        World world = player.worldObj;
-        FluidlogData data = getData(world);
-        int pcx = ((int) Math.floor(player.posX)) >> 4;
-        int pcz = ((int) Math.floor(player.posZ)) >> 4;
-        for (int cx = pcx - 16; cx <= pcx + 16; cx++) {
-            for (int cz = pcz - 16; cz <= pcz + 16; cz++) {
-                Map<Long, Byte> entries = data.chunkEntries(cx, cz);
-                if (entries.isEmpty()) continue;
-                for (Map.Entry<Long, Byte> entry : entries.entrySet()) {
-                    long key = entry.getKey();
-                    send(
-                        player,
-                        FluidlogData.x(key),
-                        FluidlogData.y(key),
-                        FluidlogData.z(key),
-                        entry.getValue() & 0xFF);
-                }
-            }
-        }
-    }
-
     private static void sendUpdate(World world, int x, int y, int z, int level) {
         if (NetworkHandler.INSTANCE == null) return;
+        if (level < -1 || level > 15) return;
+        int dimId = world.provider != null ? world.provider.dimensionId : 0;
+        int chunkX = x >> 4;
+        int chunkZ = z >> 4;
+        int packed = (x & 15) | ((z & 15) << 4) | ((y & 255) << 8);
+        PacketFluidlog packet = new PacketFluidlog(
+            dimId,
+            chunkX,
+            chunkZ,
+            new int[] { packed },
+            new byte[] { (byte) level });
         for (Object object : world.playerEntities) {
             EntityPlayer player = (EntityPlayer) object;
             if (player.getDistanceSq(x + 0.5D, y + 0.5D, z + 0.5D) > 128.0D * 128.0D) continue;
-            if (player instanceof EntityPlayerMP) send((EntityPlayerMP) player, x, y, z, level);
+            if (player instanceof EntityPlayerMP) NetworkHandler.INSTANCE.sendTo(packet, (EntityPlayerMP) player);
         }
     }
 
-    private static void send(EntityPlayerMP player, int x, int y, int z, int level) {
-        NetworkHandler.INSTANCE.sendTo(new PacketFluidlog(x, y, z, level), player);
+    private static final class ServerSnapshot {
+
+        private final WeakReference<World> worldRef;
+        private final FluidlogData data;
+
+        private ServerSnapshot(World world, FluidlogData data) {
+            this.worldRef = new WeakReference<>(world);
+            this.data = data;
+        }
+    }
+
+    private static final class ClientSnapshot {
+
+        private final WeakReference<World> worldRef;
+        private final int dimId;
+        private final FluidlogData data;
+
+        private ClientSnapshot(World world, int dimId, FluidlogData data) {
+            this.worldRef = new WeakReference<>(world);
+            this.dimId = dimId;
+            this.data = data;
+        }
     }
 
     private static final class ClientUpdate {
 
-        private final int x;
-        private final int y;
-        private final int z;
-        private final int level;
+        private final int dimensionId;
+        private final int chunkX;
+        private final int chunkZ;
+        private final int[] positions;
+        private final byte[] levels;
 
-        private ClientUpdate(int x, int y, int z, int level) {
-            this.x = x;
-            this.y = y;
-            this.z = z;
-            this.level = level;
+        private ClientUpdate(int dimensionId, int chunkX, int chunkZ, int[] positions, byte[] levels) {
+            this.dimensionId = dimensionId;
+            this.chunkX = chunkX;
+            this.chunkZ = chunkZ;
+            this.positions = positions;
+            this.levels = levels;
         }
     }
 }

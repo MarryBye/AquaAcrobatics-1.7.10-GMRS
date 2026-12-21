@@ -7,6 +7,7 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.passive.EntityWaterMob;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.potion.Potion;
@@ -37,6 +38,44 @@ public class EntityAquaFish extends EntityWaterMob {
     private static final int DATA_PUFF_STATE = 21;
     private static final int DATA_COLOUR = 22;
     private static final int DATA_PATTERN = 23;
+    private static final int DATA_FROM_BUCKET = 24;
+    private static final int PATTERN_LARGE_BIT = 8;
+
+    /** 26.4 Pattern enum order: small KOB..SPOTTY then large FLOPPER..CLAYFISH. */
+    public static final String[] TYPE_NAMES = { "kob", "sunstreak", "snooper", "dasher", "brinely", "spotty", "flopper",
+        "stripey", "glitter", "blockfish", "betty", "clayfish" };
+
+    /** 26.4 DyeColor ids 0..15. */
+    public static final String[] COLOUR_NAMES = { "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink",
+        "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black" };
+
+    /**
+     * The 22 common tropical fish presets from 26.4 {@code TropicalFish.COMMON_VARIANTS}: each row is
+     * {patternIndex 0..5, largeBase (0/1), baseColor, patternColor}.
+     */
+    private static final int[][] COMMON_TROPICAL_VARIANTS = { { 1, 1, 1, 7 }, // Stripey orange / gray
+        { 0, 1, 7, 7 }, // Flopper gray / gray
+        { 0, 1, 7, 11 }, // Flopper gray / blue
+        { 5, 1, 0, 7 }, // Clayfish white / gray
+        { 1, 0, 11, 7 }, // Sunstreak blue / gray
+        { 0, 0, 1, 0 }, // Kob orange / white
+        { 5, 0, 6, 3 }, // Spotty pink / light blue
+        { 3, 1, 10, 4 }, // Blockfish purple / yellow
+        { 5, 1, 0, 14 }, // Clayfish white / red
+        { 5, 0, 0, 4 }, // Spotty white / yellow
+        { 2, 1, 0, 7 }, // Glitter white / gray
+        { 5, 1, 0, 1 }, // Clayfish white / orange
+        { 3, 0, 9, 6 }, // Dasher cyan / pink
+        { 4, 0, 5, 3 }, // Brinely lime / light blue
+        { 4, 1, 14, 0 }, // Betty red / white
+        { 2, 0, 7, 14 }, // Snooper gray / red
+        { 3, 1, 14, 0 }, // Blockfish red / white
+        { 0, 1, 0, 4 }, // Flopper white / yellow
+        { 0, 0, 14, 0 }, // Kob red / white
+        { 1, 0, 7, 0 }, // Sunstreak gray / white
+        { 3, 0, 9, 4 }, // Dasher cyan / yellow
+        { 0, 1, 4, 4 } // Flopper yellow / yellow
+    };
 
     private double swimTargetX;
     private double swimTargetY;
@@ -48,6 +87,7 @@ public class EntityAquaFish extends EntityWaterMob {
     private double schoolOffsetX;
     private double schoolOffsetY;
     private double schoolOffsetZ;
+    private int schoolCheckCooldown;
     private int inflateCounter;
     private int deflateTimer;
     private int panicInflateTicks;
@@ -59,6 +99,9 @@ public class EntityAquaFish extends EntityWaterMob {
         setType(rand.nextInt(4));
         setColour(rand.nextInt(16));
         setPattern(rand.nextInt(6) | (rand.nextInt(16) << 4));
+        if (getType() == TYPE_TROPICAL) {
+            setRandomTropicalVariant();
+        }
     }
 
     @Override
@@ -68,6 +111,63 @@ public class EntityAquaFish extends EntityWaterMob {
         dataWatcher.addObject(DATA_PUFF_STATE, (byte) 0);
         dataWatcher.addObject(DATA_COLOUR, (byte) 0);
         dataWatcher.addObject(DATA_PATTERN, (byte) 0);
+        dataWatcher.addObject(DATA_FROM_BUCKET, (byte) 0);
+    }
+
+    public boolean fromBucket() {
+        return this.dataWatcher.getWatchableObjectByte(DATA_FROM_BUCKET) != 0;
+    }
+
+    public void setFromBucket(boolean fromBucket) {
+        this.dataWatcher.updateObject(DATA_FROM_BUCKET, (byte) (fromBucket ? 1 : 0));
+    }
+
+    public static int getCommonPresetIndex(int colour, int patternByte) {
+        int patternIdx = patternByte & 7;
+        boolean large = (patternByte & PATTERN_LARGE_BIT) != 0;
+        int patternColour = (patternByte >> 4) & 15;
+        for (int i = 0; i < COMMON_TROPICAL_VARIANTS.length; i++) {
+            int[] variant = COMMON_TROPICAL_VARIANTS[i];
+            if (variant[0] == patternIdx && (variant[1] != 0) == large
+                && variant[2] == colour
+                && variant[3] == patternColour) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Serializes the Bucketable data stored in a fish bucket item. */
+    public void writeBucketData(NBTTagCompound tag) {
+        tag.setByte("FishType", (byte) getType());
+        tag.setByte("FishColour", (byte) getColour());
+        tag.setByte("FishPattern", (byte) getPatternByte());
+        tag.setByte("PuffState", (byte) getPuffState());
+        if (this.hasCustomNameTag()) {
+            tag.setString("CustomName", this.getCustomNameTag());
+            tag.setBoolean("CustomNameVisible", this.getAlwaysRenderNameTag());
+        }
+        tag.setFloat("Health", this.getHealth());
+    }
+
+    /** Restores the Bucketable data written by {@link #writeBucketData(NBTTagCompound)}. */
+    public void readBucketData(NBTTagCompound tag) {
+        setType(tag.getByte("FishType"));
+        setColour(tag.getByte("FishColour"));
+        setPattern(tag.getByte("FishPattern"));
+        if (tag.hasKey("PuffState")) {
+            setPuffState(tag.getByte("PuffState"));
+        }
+        if (tag.hasKey("CustomName") && !tag.getString("CustomName")
+            .isEmpty()) {
+            setCustomNameTag(tag.getString("CustomName"));
+            setAlwaysRenderNameTag(tag.getBoolean("CustomNameVisible"));
+        }
+        if (tag.hasKey("Health")) {
+            float health = tag.getFloat("Health");
+            if (health > 0.0F) setHealth(Math.min(this.getMaxHealth(), health));
+        }
+        setFromBucket(true);
     }
 
     @Override
@@ -124,6 +224,30 @@ public class EntityAquaFish extends EntityWaterMob {
         dataWatcher.updateObject(DATA_PATTERN, (byte) packed);
     }
 
+    /** 26.4 {@code TropicalFish.Pattern.base() == Base.LARGE}; stored in bit 3 of the synced pattern byte. */
+    public boolean isLargeBase() {
+        return (getPatternByte() & PATTERN_LARGE_BIT) != 0;
+    }
+
+    public void setTropicalVariant(int patternIndex, boolean largeBase, int baseColour, int patternColour) {
+        setColour(baseColour);
+        setPattern((patternIndex & 7) | (largeBase ? PATTERN_LARGE_BIT : 0) | ((patternColour & 15) << 4));
+    }
+
+    /** 26.4 tropical fish spawn: 90% one of the 22 common presets, 10% a random pattern/colour combination. */
+    public void setRandomTropicalVariant() {
+        if (rand.nextFloat() < 0.9F) {
+            int[] variant = COMMON_TROPICAL_VARIANTS[rand.nextInt(COMMON_TROPICAL_VARIANTS.length)];
+            setTropicalVariant(variant[0], variant[1] != 0, variant[2], variant[3]);
+        } else {
+            setTropicalVariant(rand.nextInt(6), rand.nextBoolean(), rand.nextInt(16), rand.nextInt(16));
+        }
+    }
+
+    public int getMaxSchoolSize() {
+        return getType() == TYPE_SALMON ? 5 : 8;
+    }
+
     public void startFollowing(EntityAquaFish leader) {
         if (leader == null || leader == this || getType() == TYPE_PUFFERFISH) {
             return;
@@ -132,6 +256,29 @@ public class EntityAquaFish extends EntityWaterMob {
         this.schoolOffsetX = (rand.nextDouble() - 0.5D) * 2.6D;
         this.schoolOffsetY = (rand.nextDouble() - 0.5D) * 1.2D;
         this.schoolOffsetZ = (rand.nextDouble() - 0.5D) * 2.6D;
+    }
+
+    /** 26.4 {@code FollowFlockLeaderGoal}: lone schooling fish join a nearby same-species school. */
+    private void tryJoinNearbySchool() {
+        if (this.schoolLeader != null || getType() == TYPE_PUFFERFISH) return;
+        @SuppressWarnings("unchecked")
+        List<EntityAquaFish> nearby = this.worldObj
+            .getEntitiesWithinAABB(EntityAquaFish.class, this.boundingBox.expand(8.0D, 8.0D, 8.0D));
+        if (nearby.size() >= this.getMaxSchoolSize()) return;
+        EntityAquaFish best = null;
+        double bestDistSq = 121.0D;
+        for (EntityAquaFish other : nearby) {
+            if (other == this || other.getType() != this.getType() || !other.isEntityAlive()) continue;
+            if (other.schoolLeader != null) continue;
+            double distSq = this.getDistanceSqToEntity(other);
+            if (distSq < bestDistSq) {
+                bestDistSq = distSq;
+                best = other;
+            }
+        }
+        if (best != null) {
+            this.startFollowing(best);
+        }
     }
 
     private void updatePufferSize(int state) {
@@ -147,14 +294,64 @@ public class EntityAquaFish extends EntityWaterMob {
     }
 
     @Override
+    protected boolean canDespawn() {
+        return !this.fromBucket() && !this.hasCustomNameTag();
+    }
+
+    @Override
+    protected boolean interact(EntityPlayer player) {
+        ItemStack held = player.getCurrentEquippedItem();
+        if (held == null || held.getItem() != Items.water_bucket || !this.isEntityAlive()) return false;
+        if (!this.worldObj.isRemote) {
+            ItemStack filled = com.marrybye.aquaacrobatics.common.item.ItemFishBucket.createFilledBucket(this);
+            if (filled == null) return false;
+            this.playSound("aquaacrobatics:item.bucket.fill_fish", 1.0F, 1.0F);
+            if (player.capabilities.isCreativeMode) {
+                if (!hasFilledBucket(player, filled)) {
+                    if (!player.inventory.addItemStackToInventory(filled)) {
+                        player.dropPlayerItemWithRandomChoice(filled, false);
+                    }
+                    player.inventory.markDirty();
+                }
+            } else if (--held.stackSize <= 0) {
+                player.inventory.setInventorySlotContents(player.inventory.currentItem, filled);
+                player.inventory.markDirty();
+            } else {
+                if (!player.inventory.addItemStackToInventory(filled)) {
+                    player.dropPlayerItemWithRandomChoice(filled, false);
+                }
+                player.inventory.markDirty();
+            }
+            this.setDead();
+        }
+        return true;
+    }
+
+    private static boolean hasFilledBucket(EntityPlayer player, ItemStack filled) {
+        for (ItemStack existing : player.inventory.mainInventory) {
+            if (existing != null && existing.isItemEqual(filled) && ItemStack.areItemStackTagsEqual(existing, filled)) {
+                return true;
+            }
+        }
+        for (ItemStack existing : player.inventory.armorInventory) {
+            if (existing != null && existing.isItemEqual(filled) && ItemStack.areItemStackTagsEqual(existing, filled)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
     public boolean getCanSpawnHere() {
         int x = MathHelper.floor_double(posX);
         int y = MathHelper.floor_double(posY);
         int z = MathHelper.floor_double(posZ);
-        if (ConfigHandler.oceanConfig != null && !ConfigHandler.oceanConfig.spawnFish) return false;
+        if (!ConfigHandler.OceanConfig.spawnFish) return false;
         if (worldObj.getEntitiesWithinAABB(EntityAquaFish.class, boundingBox.expand(16.0D, 16.0D, 16.0D))
             .size() >= 8) return false;
-        if (y >= OceanBlockPlacer.seaLevel(worldObj) - 1) return false;
+        int seaLevel = OceanBlockPlacer.seaLevel(worldObj);
+        BiomeGenBase spawnBiome = worldObj.getBiomeGenForCoords(x, z);
+        if (y >= (AquaBiomes.isMangroveSwamp(spawnBiome) ? seaLevel : seaLevel - 1)) return false;
         boolean canSpawn = worldObj.getBlock(x, y, z)
             .getMaterial() == Material.water
             && worldObj.getBlock(x, y + 1, z)
@@ -167,18 +364,30 @@ public class EntityAquaFish extends EntityWaterMob {
     }
 
     /**
-     * Picks the biome-appropriate fish species (rivers: salmon/cod; warm oceans: tropical/puffer; cold/normal:
-     * cod/salmon).
+     * Picks the biome-appropriate fish species using the 26.4 biome spawn weights: rivers spawn only salmon; Warm
+     * Oceans spawn pufferfish (15) and tropical fish (25); Lukewarm Oceans spawn cod (15), pufferfish (5) and
+     * tropical fish (25); cold/normal oceans mix cod and salmon.
      */
     public void pickSpeciesForBiome(BiomeGenBase biome, int x, int z) {
-        if (AquaBiomes.isRiver(biome)) {
-            setType(rand.nextInt(4) == 0 ? TYPE_COD : TYPE_SALMON);
-        } else if (AquaBiomes.isWarm(biome, worldObj.getSeed(), x, z)) {
-            setType(rand.nextInt(3) == 0 ? TYPE_PUFFERFISH : TYPE_TROPICAL);
-        } else if (AquaBiomes.isCold(biome, worldObj.getSeed(), x, z)) {
+        long seed = worldObj.getSeed();
+        if (AquaBiomes.isMangroveSwamp(biome)) {
+            setType(TYPE_TROPICAL);
+        } else if (AquaBiomes.isRiver(biome)) {
+            setType(TYPE_SALMON);
+        } else if (AquaBiomes.isWarmReef(biome, seed, x, z)) {
+            setType(rand.nextInt(8) < 3 ? TYPE_PUFFERFISH : TYPE_TROPICAL);
+        } else if (AquaBiomes.isLukewarm(biome, seed, x, z)) {
+            int roll = rand.nextInt(9);
+            if (roll < 3) setType(TYPE_COD);
+            else if (roll < 4) setType(TYPE_PUFFERFISH);
+            else setType(TYPE_TROPICAL);
+        } else if (AquaBiomes.isCold(biome, seed, x, z)) {
             setType(rand.nextBoolean() ? TYPE_SALMON : TYPE_COD);
         } else {
             setType(rand.nextInt(4) == 0 ? TYPE_SALMON : TYPE_COD);
+        }
+        if (getType() == TYPE_TROPICAL) {
+            setRandomTropicalVariant();
         }
     }
 
@@ -208,9 +417,14 @@ public class EntityAquaFish extends EntityWaterMob {
     public void onLivingUpdate() {
         if (getType() == TYPE_PUFFERFISH) {
             updatePufferSize(getPuffState());
-            if (!worldObj.isRemote && isEntityAlive() && (ticksExisted & 3) == 0) {
+            if (!worldObj.isRemote && isEntityAlive()) {
                 tickPufferfish();
             }
+        }
+
+        if (!worldObj.isRemote && getType() != TYPE_PUFFERFISH && isEntityAlive() && --this.schoolCheckCooldown <= 0) {
+            this.schoolCheckCooldown = 40 + rand.nextInt(40);
+            tryJoinNearbySchool();
         }
 
         if (!worldObj.isRemote && !isInWater()) {
@@ -512,7 +726,11 @@ public class EntityAquaFish extends EntityWaterMob {
         }
         boolean threatened = panicInflateTicks > 0 || hasThreatNearby();
         if (threatened) {
-            inflateCounter++;
+            if (inflateCounter <= 0) {
+                inflateCounter = 1;
+            } else {
+                inflateCounter++;
+            }
             deflateTimer = 0;
             if (getPuffState() == PUFF_SMALL) {
                 playSound("aquaacrobatics:entity.puffer_fish.blow_up", 1.0F, getSoundPitch());
@@ -524,7 +742,6 @@ public class EntityAquaFish extends EntityWaterMob {
         } else {
             inflateCounter = 0;
             if (getPuffState() != PUFF_SMALL) {
-                deflateTimer++;
                 if (deflateTimer > 60 && getPuffState() == PUFF_FULL) {
                     playSound("aquaacrobatics:entity.puffer_fish.blow_out", 1.0F, getSoundPitch());
                     setPuffState(PUFF_MID);
@@ -532,6 +749,7 @@ public class EntityAquaFish extends EntityWaterMob {
                     playSound("aquaacrobatics:entity.puffer_fish.blow_out", 1.0F, getSoundPitch());
                     setPuffState(PUFF_SMALL);
                 }
+                deflateTimer++;
             }
         }
 
@@ -580,36 +798,31 @@ public class EntityAquaFish extends EntityWaterMob {
 
     @Override
     public boolean attackEntityFrom(DamageSource source, float amount) {
-        if (source.getEntity() instanceof EntityPlayer) {
-            EntityPlayer player = (EntityPlayer) source.getEntity();
-            if (player.getCurrentEquippedItem() != null && player.getCurrentEquippedItem()
-                .getItem() == ModItems.trident) {
-                amount *= 2.0F;
-            }
-        }
         boolean hurt = super.attackEntityFrom(source, amount);
         if (hurt && !worldObj.isRemote && getType() == TYPE_PUFFERFISH && isEntityAlive()) {
+            // 26.4 does not snap to full on hit: keep the threat flag and let the 40-tick puff animation play out.
             panicInflateTicks = 80;
             deflateTimer = 0;
-            inflateCounter = 45;
-            if (getPuffState() != PUFF_FULL) {
-                playSound("aquaacrobatics:entity.puffer_fish.blow_up", 1.0F, getSoundPitch());
-                setPuffState(PUFF_FULL);
-            }
         }
         return hurt;
     }
 
+    /**
+     * 26.4 fish loot tables: exactly one fish, cod/salmon smelt when the fish is burning (tropical fish and
+     * pufferfish have no cooked variants), 5% bone meal, no Looting count increase.
+     */
     @Override
     protected void dropFewItems(boolean hitByPlayer, int looting) {
-        int count = 1 + rand.nextInt(1 + looting);
         int meta = getType();
-        if (isBurning()) {
-            if (meta == TYPE_COD || meta == TYPE_SALMON) {
-                entityDropItem(new ItemStack(ModItems.cookedFish, count, meta), 0.0F);
-            }
+        ItemStack fishStack;
+        if (meta == TYPE_COD || meta == TYPE_SALMON) {
+            fishStack = new ItemStack(isBurning() ? ModItems.cookedFish : ModItems.fish, 1, meta);
         } else {
-            entityDropItem(new ItemStack(ModItems.fish, count, meta), 0.0F);
+            fishStack = new ItemStack(ModItems.fish, 1, meta);
+        }
+        entityDropItem(fishStack, 0.0F);
+        if (rand.nextFloat() < 0.05F) {
+            entityDropItem(new ItemStack(Items.dye, 1, 15), 0.0F);
         }
     }
 
@@ -619,7 +832,8 @@ public class EntityAquaFish extends EntityWaterMob {
         tag.setByte("FishType", (byte) getType());
         tag.setByte("PuffState", (byte) getPuffState());
         tag.setByte("FishColour", (byte) getColour());
-        tag.setByte("FishPattern", (byte) (getPatternIndex() | (getPatternColour() << 4)));
+        tag.setByte("FishPattern", (byte) getPatternByte());
+        tag.setBoolean("FromBucket", this.fromBucket());
     }
 
     @Override
@@ -629,5 +843,6 @@ public class EntityAquaFish extends EntityWaterMob {
         setPuffState(tag.getByte("PuffState"));
         setColour(tag.getByte("FishColour"));
         setPattern(tag.getByte("FishPattern"));
+        setFromBucket(tag.getBoolean("FromBucket"));
     }
 }

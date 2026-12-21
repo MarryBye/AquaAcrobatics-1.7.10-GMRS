@@ -3,10 +3,12 @@ package com.marrybye.aquaacrobatics.client;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.gtnewhorizon.gtnhlib.config.ConfigurationManager;
+import net.minecraft.client.Minecraft;
+
 import com.marrybye.aquaacrobatics.AquaAcrobatics;
 import com.marrybye.aquaacrobatics.biome.BiomeWaterFogColors;
 import com.marrybye.aquaacrobatics.client.handler.FogHandler;
+import com.marrybye.aquaacrobatics.common.fluid.FluidlogManager;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
 import com.marrybye.aquaacrobatics.config.ConfigHandler.PlayerBlockCollisions;
 import com.marrybye.mbui.api.MbConfigCategory;
@@ -15,6 +17,13 @@ import com.marrybye.mbui.api.MbConfigScreenProvider;
 import com.marrybye.mbui.ui.UiIcons;
 
 public class AquaConfigProvider implements MbConfigScreenProvider {
+
+    private boolean appliedNewWaterColors;
+    private boolean appliedBrighterWater;
+    private boolean appliedFluidlogRender;
+    private boolean appliedFluidlogEnabled;
+    private String[] appliedCustomBiomeWaterColors = new String[0];
+    private String[] appliedFluidlogExtraBlocks = new String[0];
 
     @Override
     public String getModId() {
@@ -28,6 +37,15 @@ public class AquaConfigProvider implements MbConfigScreenProvider {
 
     @Override
     public void build(MbConfigScreenBuilder builder) {
+        appliedNewWaterColors = ConfigHandler.BlocksConfig.newWaterColors;
+        appliedBrighterWater = ConfigHandler.BlocksConfig.brighterWater;
+        appliedFluidlogRender = ConfigHandler.FluidlogConfig.renderWater;
+        appliedFluidlogEnabled = ConfigHandler.FluidlogConfig.enabled;
+        appliedCustomBiomeWaterColors = java.util.Arrays.copyOf(
+            ConfigHandler.MiscellaneousConfig.customBiomeWaterColors,
+            ConfigHandler.MiscellaneousConfig.customBiomeWaterColors.length);
+        appliedFluidlogExtraBlocks = java.util.Arrays
+            .copyOf(ConfigHandler.FluidlogConfig.extraBlocks, ConfigHandler.FluidlogConfig.extraBlocks.length);
         MbConfigCategory general = builder.category("general", "config.aquaacrobatics.category.general", UiIcons.BOOK);
         builder.enumCycle(
             general,
@@ -37,71 +55,78 @@ public class AquaConfigProvider implements MbConfigScreenProvider {
             value -> ConfigHandler.playerBlockCollisions = value,
             PlayerBlockCollisions.APPROXIMATE,
             PlayerBlockCollisions.values());
+        builder.bool(
+            general,
+            "config.aquaacrobatics.enableDebugLogging",
+            "config.aquaacrobatics.enableDebugLogging.tooltip",
+            () -> ConfigHandler.enableDebugLogging,
+            value -> ConfigHandler.enableDebugLogging = value,
+            false);
 
         MbConfigCategory movement = builder
             .category("movement", "config.aquaacrobatics.category.movement", UiIcons.FEATHER);
         builder.bool(
             movement,
-            "config.aquaacrobatics.easyElytraTakeoff",
-            "config.aquaacrobatics.easyElytraTakeoff.tooltip",
-            () -> ConfigHandler.movementConfig.easyElytraTakeoff,
-            value -> ConfigHandler.movementConfig.easyElytraTakeoff = value,
-            true);
-        builder.bool(
-            movement,
             "config.aquaacrobatics.noDoubleTapSprinting",
             "config.aquaacrobatics.noDoubleTapSprinting.tooltip",
-            () -> ConfigHandler.movementConfig.noDoubleTapSprinting,
-            value -> ConfigHandler.movementConfig.noDoubleTapSprinting = value,
+            () -> ConfigHandler.MovementConfig.noDoubleTapSprinting,
+            value -> ConfigHandler.MovementConfig.noDoubleTapSprinting = value,
             false);
         builder.bool(
             movement,
             "config.aquaacrobatics.sidewaysSprinting",
             "config.aquaacrobatics.sidewaysSprinting.tooltip",
-            () -> ConfigHandler.movementConfig.sidewaysSprinting,
-            value -> ConfigHandler.movementConfig.sidewaysSprinting = value,
+            () -> ConfigHandler.MovementConfig.sidewaysSprinting,
+            value -> ConfigHandler.MovementConfig.sidewaysSprinting = value,
             false);
         builder.bool(
             movement,
             "config.aquaacrobatics.sidewaysSwimming",
             "config.aquaacrobatics.sidewaysSwimming.tooltip",
-            () -> ConfigHandler.movementConfig.sidewaysSwimming,
-            value -> ConfigHandler.movementConfig.sidewaysSwimming = value,
+            () -> ConfigHandler.MovementConfig.sidewaysSwimming,
+            value -> ConfigHandler.MovementConfig.sidewaysSwimming = value,
             false);
         builder.bool(
             movement,
             "config.aquaacrobatics.enableCrawling",
             "config.aquaacrobatics.enableCrawling.tooltip",
-            () -> ConfigHandler.movementConfig.enableCrawling,
-            value -> ConfigHandler.movementConfig.enableCrawling = value,
+            () -> ConfigHandler.MovementConfig.enableCrawling,
+            value -> ConfigHandler.MovementConfig.enableCrawling = value,
             true);
         builder.bool(
             movement,
             "config.aquaacrobatics.enableToggleCrawling",
             "config.aquaacrobatics.enableToggleCrawling.tooltip",
-            () -> ConfigHandler.movementConfig.enableToggleCrawling,
-            value -> ConfigHandler.movementConfig.enableToggleCrawling = value,
+            () -> ConfigHandler.MovementConfig.enableToggleCrawling,
+            value -> ConfigHandler.MovementConfig.enableToggleCrawling = value,
             true);
+        builder.bool(
+            movement,
+            "config.aquaacrobatics.holdToCrawl",
+            "config.aquaacrobatics.holdToCrawl.tooltip",
+            () -> ConfigHandler.MovementConfig.holdToCrawl,
+            value -> ConfigHandler.MovementConfig.holdToCrawl = value,
+            false);
         builder.bool(
             movement,
             "config.aquaacrobatics.newProjectileBehavior",
             "config.aquaacrobatics.newProjectileBehavior.tooltip",
-            () -> ConfigHandler.movementConfig.newProjectileBehavior,
-            value -> ConfigHandler.movementConfig.newProjectileBehavior = value,
+            () -> ConfigHandler.MovementConfig.newProjectileBehavior,
+            value -> ConfigHandler.MovementConfig.newProjectileBehavior = value,
             false);
         builder.bool(
             movement,
             "config.aquaacrobatics.newClimbingBehavior",
             "config.aquaacrobatics.newClimbingBehavior.tooltip",
-            () -> ConfigHandler.movementConfig.newClimbingBehavior,
-            value -> ConfigHandler.movementConfig.newClimbingBehavior = value,
+            () -> ConfigHandler.MovementConfig.newClimbingBehavior,
+            value -> ConfigHandler.MovementConfig.newClimbingBehavior = value,
             false);
         builder.bool(
             movement,
             "config.aquaacrobatics.effectsWhileCrawling",
             "config.aquaacrobatics.effectsWhileCrawling.tooltip",
-            () -> ConfigHandler.movementConfig.effectsWhileCrawling,
-            value -> ConfigHandler.movementConfig.effectsWhileCrawling = value,
+            () -> ConfigHandler.MovementConfig.effectsWhileCrawling,
+            value -> ConfigHandler.MovementConfig.effectsWhileCrawling = value,
             true);
 
         MbConfigCategory water = builder
@@ -110,22 +135,22 @@ public class AquaConfigProvider implements MbConfigScreenProvider {
             water,
             "config.aquaacrobatics.brighterWater",
             "config.aquaacrobatics.brighterWater.tooltip",
-            () -> ConfigHandler.blocksConfig.brighterWater,
-            value -> ConfigHandler.blocksConfig.brighterWater = value,
+            () -> ConfigHandler.BlocksConfig.brighterWater,
+            value -> ConfigHandler.BlocksConfig.brighterWater = value,
             true);
         builder.bool(
             water,
             "config.aquaacrobatics.newWaterColors",
             "config.aquaacrobatics.newWaterColors.tooltip",
-            () -> ConfigHandler.blocksConfig.newWaterColors,
-            value -> ConfigHandler.blocksConfig.newWaterColors = value,
+            () -> ConfigHandler.BlocksConfig.newWaterColors,
+            value -> ConfigHandler.BlocksConfig.newWaterColors = value,
             true);
         builder.bool(
             water,
             "config.aquaacrobatics.newWaterFog",
             "config.aquaacrobatics.newWaterFog.tooltip",
-            () -> ConfigHandler.blocksConfig.newWaterFog,
-            value -> ConfigHandler.blocksConfig.newWaterFog = value,
+            () -> ConfigHandler.BlocksConfig.newWaterFog,
+            value -> ConfigHandler.BlocksConfig.newWaterFog = value,
             true);
 
         MbConfigCategory misc = builder.category("misc", "config.aquaacrobatics.category.misc", UiIcons.PAPER);
@@ -133,22 +158,15 @@ public class AquaConfigProvider implements MbConfigScreenProvider {
             misc,
             "config.aquaacrobatics.slowAirReplenish",
             "config.aquaacrobatics.slowAirReplenish.tooltip",
-            () -> ConfigHandler.miscellaneousConfig.slowAirReplenish,
-            value -> ConfigHandler.miscellaneousConfig.slowAirReplenish = value,
-            false);
-        builder.bool(
-            misc,
-            "config.aquaacrobatics.sneakingForParrots",
-            "config.aquaacrobatics.sneakingForParrots.tooltip",
-            () -> ConfigHandler.miscellaneousConfig.sneakingForParrots,
-            value -> ConfigHandler.miscellaneousConfig.sneakingForParrots = value,
-            false);
+            () -> ConfigHandler.MiscellaneousConfig.slowAirReplenish,
+            value -> ConfigHandler.MiscellaneousConfig.slowAirReplenish = value,
+            true);
         builder.bool(
             misc,
             "config.aquaacrobatics.eatingAnimation",
             "config.aquaacrobatics.eatingAnimation.tooltip",
-            () -> ConfigHandler.miscellaneousConfig.eatingAnimation,
-            value -> ConfigHandler.miscellaneousConfig.eatingAnimation = value,
+            () -> ConfigHandler.MiscellaneousConfig.eatingAnimation,
+            value -> ConfigHandler.MiscellaneousConfig.eatingAnimation = value,
             true);
         builder.bool(
             misc,
@@ -161,29 +179,29 @@ public class AquaConfigProvider implements MbConfigScreenProvider {
             misc,
             "config.aquaacrobatics.floatingItems",
             "config.aquaacrobatics.floatingItems.tooltip",
-            () -> ConfigHandler.miscellaneousConfig.floatingItems,
-            value -> ConfigHandler.miscellaneousConfig.floatingItems = value,
+            () -> ConfigHandler.MiscellaneousConfig.floatingItems,
+            value -> ConfigHandler.MiscellaneousConfig.floatingItems = value,
             true);
         builder.string(
             misc,
             "config.aquaacrobatics.customBiomeWaterColors",
             "config.aquaacrobatics.customBiomeWaterColors.tooltip",
-            () -> join(ConfigHandler.miscellaneousConfig.customBiomeWaterColors),
-            value -> ConfigHandler.miscellaneousConfig.customBiomeWaterColors = split(value),
+            () -> join(ConfigHandler.MiscellaneousConfig.customBiomeWaterColors),
+            value -> ConfigHandler.MiscellaneousConfig.customBiomeWaterColors = split(value),
             "");
         builder.string(
             misc,
             "config.aquaacrobatics.providerFogBlacklist",
             "config.aquaacrobatics.providerFogBlacklist.tooltip",
-            () -> join(ConfigHandler.miscellaneousConfig.providerFogBlacklist),
-            value -> ConfigHandler.miscellaneousConfig.providerFogBlacklist = split(value),
+            () -> join(ConfigHandler.MiscellaneousConfig.providerFogBlacklist),
+            value -> ConfigHandler.MiscellaneousConfig.providerFogBlacklist = split(value),
             "thebetweenlands.common.world.WorldProviderBetweenlands");
         builder.integer(
             misc,
             "config.aquaacrobatics.boatId",
             "config.aquaacrobatics.boatId.tooltip",
-            () -> ConfigHandler.miscellaneousConfig.BoatId,
-            value -> ConfigHandler.miscellaneousConfig.BoatId = value,
+            () -> ConfigHandler.MiscellaneousConfig.BoatId,
+            value -> ConfigHandler.MiscellaneousConfig.BoatId = value,
             29,
             0,
             31);
@@ -191,8 +209,8 @@ public class AquaConfigProvider implements MbConfigScreenProvider {
             misc,
             "config.aquaacrobatics.poseId",
             "config.aquaacrobatics.poseId.tooltip",
-            () -> ConfigHandler.miscellaneousConfig.poseId,
-            value -> ConfigHandler.miscellaneousConfig.poseId = value,
+            () -> ConfigHandler.MiscellaneousConfig.poseId,
+            value -> ConfigHandler.MiscellaneousConfig.poseId = value,
             30,
             0,
             31);
@@ -200,8 +218,8 @@ public class AquaConfigProvider implements MbConfigScreenProvider {
             misc,
             "config.aquaacrobatics.crawlingId",
             "config.aquaacrobatics.crawlingId.tooltip",
-            () -> ConfigHandler.miscellaneousConfig.CrawlingId,
-            value -> ConfigHandler.miscellaneousConfig.CrawlingId = value,
+            () -> ConfigHandler.MiscellaneousConfig.CrawlingId,
+            value -> ConfigHandler.MiscellaneousConfig.CrawlingId = value,
             31,
             0,
             31);
@@ -212,92 +230,99 @@ public class AquaConfigProvider implements MbConfigScreenProvider {
             ocean,
             "config.aquaacrobatics.generateOceans",
             "config.aquaacrobatics.generateOceans.tooltip",
-            () -> ConfigHandler.oceanConfig.generateOceans,
-            value -> ConfigHandler.oceanConfig.generateOceans = value,
+            () -> ConfigHandler.OceanConfig.generateOceans,
+            value -> ConfigHandler.OceanConfig.generateOceans = value,
             true);
         builder.bool(
             ocean,
             "config.aquaacrobatics.generateCoral",
             "config.aquaacrobatics.generateCoral.tooltip",
-            () -> ConfigHandler.oceanConfig.generateCoral,
-            value -> ConfigHandler.oceanConfig.generateCoral = value,
+            () -> ConfigHandler.OceanConfig.generateCoral,
+            value -> ConfigHandler.OceanConfig.generateCoral = value,
             true);
         builder.bool(
             ocean,
             "config.aquaacrobatics.generateKelp",
             "config.aquaacrobatics.generateKelp.tooltip",
-            () -> ConfigHandler.oceanConfig.generateKelp,
-            value -> ConfigHandler.oceanConfig.generateKelp = value,
+            () -> ConfigHandler.OceanConfig.generateKelp,
+            value -> ConfigHandler.OceanConfig.generateKelp = value,
             true);
         builder.bool(
             ocean,
             "config.aquaacrobatics.generateSeagrass",
             "config.aquaacrobatics.generateSeagrass.tooltip",
-            () -> ConfigHandler.oceanConfig.generateSeagrass,
-            value -> ConfigHandler.oceanConfig.generateSeagrass = value,
+            () -> ConfigHandler.OceanConfig.generateSeagrass,
+            value -> ConfigHandler.OceanConfig.generateSeagrass = value,
             true);
         builder.bool(
             ocean,
             "config.aquaacrobatics.generateMonuments",
             "config.aquaacrobatics.generateMonuments.tooltip",
-            () -> ConfigHandler.oceanConfig.generateMonuments,
-            value -> ConfigHandler.oceanConfig.generateMonuments = value,
+            () -> ConfigHandler.OceanConfig.generateMonuments,
+            value -> ConfigHandler.OceanConfig.generateMonuments = value,
             true);
         builder.bool(
             ocean,
             "config.aquaacrobatics.generateOceanRuins",
             "config.aquaacrobatics.generateOceanRuins.tooltip",
-            () -> ConfigHandler.oceanConfig.generateOceanRuins,
-            value -> ConfigHandler.oceanConfig.generateOceanRuins = value,
+            () -> ConfigHandler.OceanConfig.generateOceanRuins,
+            value -> ConfigHandler.OceanConfig.generateOceanRuins = value,
+            true);
+        builder.bool(
+            ocean,
+            "config.aquaacrobatics.generateMangroveSwamps",
+            "config.aquaacrobatics.generateMangroveSwamps.tooltip",
+            () -> ConfigHandler.OceanConfig.generateMangroveSwamps,
+            value -> ConfigHandler.OceanConfig.generateMangroveSwamps = value,
             true);
         builder.bool(
             ocean,
             "config.aquaacrobatics.spawnFish",
             "config.aquaacrobatics.spawnFish.tooltip",
-            () -> ConfigHandler.oceanConfig.spawnFish,
-            value -> ConfigHandler.oceanConfig.spawnFish = value,
+            () -> ConfigHandler.OceanConfig.spawnFish,
+            value -> ConfigHandler.OceanConfig.spawnFish = value,
             true);
         builder.bool(
             ocean,
             "config.aquaacrobatics.spawnDrowned",
             "config.aquaacrobatics.spawnDrowned.tooltip",
-            () -> ConfigHandler.oceanConfig.spawnDrowned,
-            value -> ConfigHandler.oceanConfig.spawnDrowned = value,
+            () -> ConfigHandler.OceanConfig.spawnDrowned,
+            value -> ConfigHandler.OceanConfig.spawnDrowned = value,
             true);
         builder.bool(
             ocean,
             "config.aquaacrobatics.spawnGuardians",
             "config.aquaacrobatics.spawnGuardians.tooltip",
-            () -> ConfigHandler.oceanConfig.spawnGuardians,
-            value -> ConfigHandler.oceanConfig.spawnGuardians = value,
+            () -> ConfigHandler.OceanConfig.spawnGuardians,
+            value -> ConfigHandler.OceanConfig.spawnGuardians = value,
             true);
         builder.bool(
             ocean,
             "config.aquaacrobatics.enableTrident",
             "config.aquaacrobatics.enableTrident.tooltip",
-            () -> ConfigHandler.oceanConfig.enableTrident,
-            value -> ConfigHandler.oceanConfig.enableTrident = value,
+            () -> ConfigHandler.OceanConfig.enableTrident,
+            value -> ConfigHandler.OceanConfig.enableTrident = value,
             true);
         builder.bool(
             ocean,
             "config.aquaacrobatics.enableConduit",
             "config.aquaacrobatics.enableConduit.tooltip",
-            () -> ConfigHandler.oceanConfig.enableConduit,
-            value -> ConfigHandler.oceanConfig.enableConduit = value,
+            () -> ConfigHandler.OceanConfig.enableConduit,
+            value -> ConfigHandler.OceanConfig.enableConduit = value,
             true);
         builder.bool(
             ocean,
             "config.aquaacrobatics.enableMagmaBlock",
             "config.aquaacrobatics.enableMagmaBlock.tooltip",
-            () -> ConfigHandler.oceanConfig.enableMagmaBlock,
-            value -> ConfigHandler.oceanConfig.enableMagmaBlock = value,
+            () -> ConfigHandler.OceanConfig.enableMagmaBlock,
+            value -> ConfigHandler.OceanConfig.enableMagmaBlock = value,
             true);
         builder.bool(
             ocean,
             "config.aquaacrobatics.generateUnderwaterMagma",
             "config.aquaacrobatics.generateUnderwaterMagma.tooltip",
-            () -> ConfigHandler.oceanConfig.generateUnderwaterMagma,
-            value -> ConfigHandler.oceanConfig.generateUnderwaterMagma = value,
+            () -> ConfigHandler.OceanConfig.generateUnderwaterMagma,
+            value -> ConfigHandler.OceanConfig.generateUnderwaterMagma = value,
             true);
 
         MbConfigCategory fluidlog = builder
@@ -306,29 +331,29 @@ public class AquaConfigProvider implements MbConfigScreenProvider {
             fluidlog,
             "config.aquaacrobatics.fluidlogEnabled",
             "config.aquaacrobatics.fluidlogEnabled.tooltip",
-            () -> ConfigHandler.fluidlogConfig.enabled,
-            value -> ConfigHandler.fluidlogConfig.enabled = value,
+            () -> ConfigHandler.FluidlogConfig.enabled,
+            value -> ConfigHandler.FluidlogConfig.enabled = value,
             true);
         builder.bool(
             fluidlog,
             "config.aquaacrobatics.fluidlogRender",
             "config.aquaacrobatics.fluidlogRender.tooltip",
-            () -> ConfigHandler.fluidlogConfig.renderWater,
-            value -> ConfigHandler.fluidlogConfig.renderWater = value,
+            () -> ConfigHandler.FluidlogConfig.renderWater,
+            value -> ConfigHandler.FluidlogConfig.renderWater = value,
             true);
         builder.bool(
             fluidlog,
             "config.aquaacrobatics.fluidlogFarms",
             "config.aquaacrobatics.fluidlogFarms.tooltip",
-            () -> ConfigHandler.fluidlogConfig.farmlandHydration,
-            value -> ConfigHandler.fluidlogConfig.farmlandHydration = value,
+            () -> ConfigHandler.FluidlogConfig.farmlandHydration,
+            value -> ConfigHandler.FluidlogConfig.farmlandHydration = value,
             true);
         builder.string(
             fluidlog,
             "config.aquaacrobatics.fluidlogExtraBlocks",
             "config.aquaacrobatics.fluidlogExtraBlocks.tooltip",
-            () -> join(ConfigHandler.fluidlogConfig.extraBlocks),
-            value -> ConfigHandler.fluidlogConfig.extraBlocks = split(value),
+            () -> join(ConfigHandler.FluidlogConfig.extraBlocks),
+            value -> ConfigHandler.FluidlogConfig.extraBlocks = split(value),
             "");
 
         MbConfigCategory integration = builder
@@ -337,43 +362,186 @@ public class AquaConfigProvider implements MbConfigScreenProvider {
             integration,
             "config.aquaacrobatics.ae2Integration",
             "config.aquaacrobatics.ae2Integration.tooltip",
-            () -> ConfigHandler.integrationConfig.ae2Integration,
-            value -> ConfigHandler.integrationConfig.ae2Integration = value,
+            () -> ConfigHandler.IntegrationConfig.ae2Integration,
+            value -> ConfigHandler.IntegrationConfig.ae2Integration = value,
             true);
         builder.bool(
             integration,
             "config.aquaacrobatics.morphIntegration",
             "config.aquaacrobatics.morphIntegration.tooltip",
-            () -> ConfigHandler.integrationConfig.morphIntegration,
-            value -> ConfigHandler.integrationConfig.morphIntegration = value,
+            () -> ConfigHandler.IntegrationConfig.morphIntegration,
+            value -> ConfigHandler.IntegrationConfig.morphIntegration = value,
             true);
         builder.bool(
             integration,
             "config.aquaacrobatics.hatsIntegration",
             "config.aquaacrobatics.hatsIntegration.tooltip",
-            () -> ConfigHandler.integrationConfig.hatsIntegration,
-            value -> ConfigHandler.integrationConfig.hatsIntegration = value,
+            () -> ConfigHandler.IntegrationConfig.hatsIntegration,
+            value -> ConfigHandler.IntegrationConfig.hatsIntegration = value,
             true);
         builder.bool(
             integration,
             "config.aquaacrobatics.efrIntegration",
             "config.aquaacrobatics.efrIntegration.tooltip",
-            () -> ConfigHandler.integrationConfig.efrIntegration,
-            value -> ConfigHandler.integrationConfig.efrIntegration = value,
+            () -> ConfigHandler.IntegrationConfig.efrIntegration,
+            value -> ConfigHandler.IntegrationConfig.efrIntegration = value,
             true);
-        builder.bool(
-            integration,
-            "config.aquaacrobatics.debugLogging",
-            "config.aquaacrobatics.debugLogging.tooltip",
-            () -> ConfigHandler.oceanConfig.debugLogging,
-            value -> ConfigHandler.oceanConfig.debugLogging = value,
-            false);
+
+        MbConfigCategory ids = builder.category("ids", "config.aquaacrobatics.category.ids", UiIcons.PAPER);
+        addIdOption(
+            builder,
+            ids,
+            "warmOceanId",
+            () -> ConfigHandler.IdConfig.warmOceanId,
+            v -> ConfigHandler.IdConfig.warmOceanId = v);
+        addIdOption(
+            builder,
+            ids,
+            "lukewarmOceanId",
+            () -> ConfigHandler.IdConfig.lukewarmOceanId,
+            v -> ConfigHandler.IdConfig.lukewarmOceanId = v);
+        addIdOption(
+            builder,
+            ids,
+            "coldOceanId",
+            () -> ConfigHandler.IdConfig.coldOceanId,
+            v -> ConfigHandler.IdConfig.coldOceanId = v);
+        addIdOption(
+            builder,
+            ids,
+            "frozenOceanId",
+            () -> ConfigHandler.IdConfig.frozenOceanId,
+            v -> ConfigHandler.IdConfig.frozenOceanId = v);
+        addIdOption(
+            builder,
+            ids,
+            "deepWarmOceanId",
+            () -> ConfigHandler.IdConfig.deepWarmOceanId,
+            v -> ConfigHandler.IdConfig.deepWarmOceanId = v);
+        addIdOption(
+            builder,
+            ids,
+            "deepLukewarmOceanId",
+            () -> ConfigHandler.IdConfig.deepLukewarmOceanId,
+            v -> ConfigHandler.IdConfig.deepLukewarmOceanId = v);
+        addIdOption(
+            builder,
+            ids,
+            "deepColdOceanId",
+            () -> ConfigHandler.IdConfig.deepColdOceanId,
+            v -> ConfigHandler.IdConfig.deepColdOceanId = v);
+        addIdOption(
+            builder,
+            ids,
+            "deepFrozenOceanId",
+            () -> ConfigHandler.IdConfig.deepFrozenOceanId,
+            v -> ConfigHandler.IdConfig.deepFrozenOceanId = v);
+        addIdOption(
+            builder,
+            ids,
+            "oceanId",
+            () -> ConfigHandler.IdConfig.oceanId,
+            v -> ConfigHandler.IdConfig.oceanId = v);
+        addIdOption(
+            builder,
+            ids,
+            "deepOceanId",
+            () -> ConfigHandler.IdConfig.deepOceanId,
+            v -> ConfigHandler.IdConfig.deepOceanId = v);
+        addIdOption(
+            builder,
+            ids,
+            "riverId",
+            () -> ConfigHandler.IdConfig.riverId,
+            v -> ConfigHandler.IdConfig.riverId = v);
+        addIdOption(
+            builder,
+            ids,
+            "frozenRiverId",
+            () -> ConfigHandler.IdConfig.frozenRiverId,
+            v -> ConfigHandler.IdConfig.frozenRiverId = v);
+        addIdOption(
+            builder,
+            ids,
+            "mangroveSwampId",
+            () -> ConfigHandler.IdConfig.mangroveSwampId,
+            v -> ConfigHandler.IdConfig.mangroveSwampId = v);
+        addIdOption(
+            builder,
+            ids,
+            "loyaltyId",
+            () -> ConfigHandler.IdConfig.loyaltyId,
+            v -> ConfigHandler.IdConfig.loyaltyId = v);
+        addIdOption(
+            builder,
+            ids,
+            "impalingId",
+            () -> ConfigHandler.IdConfig.impalingId,
+            v -> ConfigHandler.IdConfig.impalingId = v);
+        addIdOption(
+            builder,
+            ids,
+            "riptideId",
+            () -> ConfigHandler.IdConfig.riptideId,
+            v -> ConfigHandler.IdConfig.riptideId = v);
+        addIdOption(
+            builder,
+            ids,
+            "channelingId",
+            () -> ConfigHandler.IdConfig.channelingId,
+            v -> ConfigHandler.IdConfig.channelingId = v);
 
         builder.onSave(() -> {
-            ConfigurationManager.save(ConfigHandler.class);
+            boolean reloadChunks = appliedNewWaterColors != ConfigHandler.BlocksConfig.newWaterColors
+                || appliedBrighterWater != ConfigHandler.BlocksConfig.brighterWater
+                || appliedFluidlogRender != ConfigHandler.FluidlogConfig.renderWater
+                || appliedFluidlogEnabled != ConfigHandler.FluidlogConfig.enabled
+                || !java.util.Arrays
+                    .equals(appliedCustomBiomeWaterColors, ConfigHandler.MiscellaneousConfig.customBiomeWaterColors)
+                || !java.util.Arrays.equals(appliedFluidlogExtraBlocks, ConfigHandler.FluidlogConfig.extraBlocks);
+            appliedNewWaterColors = ConfigHandler.BlocksConfig.newWaterColors;
+            appliedBrighterWater = ConfigHandler.BlocksConfig.brighterWater;
+            appliedFluidlogRender = ConfigHandler.FluidlogConfig.renderWater;
+            appliedFluidlogEnabled = ConfigHandler.FluidlogConfig.enabled;
+            appliedCustomBiomeWaterColors = java.util.Arrays.copyOf(
+                ConfigHandler.MiscellaneousConfig.customBiomeWaterColors,
+                ConfigHandler.MiscellaneousConfig.customBiomeWaterColors.length);
+            appliedFluidlogExtraBlocks = java.util.Arrays
+                .copyOf(ConfigHandler.FluidlogConfig.extraBlocks, ConfigHandler.FluidlogConfig.extraBlocks.length);
+            ConfigHandler.save();
             BiomeWaterFogColors.recomputeColors();
             FogHandler.recomputeBlacklist();
+            FluidlogManager.resetExtras();
+            if (reloadChunks) {
+                Minecraft minecraft = Minecraft.getMinecraft();
+                if (minecraft != null && minecraft.renderGlobal != null) {
+                    minecraft.renderGlobal.loadRenderers();
+                }
+            }
         });
+    }
+
+    private interface IntAccessor {
+
+        int get();
+    }
+
+    private interface IntMutator {
+
+        void set(int value);
+    }
+
+    private static void addIdOption(MbConfigScreenBuilder builder, MbConfigCategory category, String key,
+        IntAccessor accessor, IntMutator mutator) {
+        builder.integer(
+            category,
+            "config.aquaacrobatics." + key,
+            "config.aquaacrobatics." + key + ".tooltip",
+            accessor::get,
+            mutator::set,
+            -1,
+            -1,
+            254);
     }
 
     private static String join(String[] entries) {

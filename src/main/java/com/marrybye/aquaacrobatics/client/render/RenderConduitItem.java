@@ -43,6 +43,9 @@ public class RenderConduitItem implements IItemRenderer {
         Minecraft.getMinecraft()
             .getTextureManager()
             .bindTexture(SHELL);
+        // Inventory block icons rely on GL_RESCALE_NORMAL staying enabled across slots. Restore the caller's GL state
+        // so rendering the conduit in the creative tab cannot break lighting of the blocks drawn after it.
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT);
         GL11.glPushMatrix();
         GL11.glEnable(GL11.GL_ALPHA_TEST);
         GL11.glAlphaFunc(GL11.GL_GREATER, 0.1F);
@@ -62,7 +65,7 @@ public class RenderConduitItem implements IItemRenderer {
         }
 
         model.renderShell(0.0625F);
-        GL11.glDisable(GL12.GL_RESCALE_NORMAL);
         GL11.glPopMatrix();
+        GL11.glPopAttrib();
     }
 }

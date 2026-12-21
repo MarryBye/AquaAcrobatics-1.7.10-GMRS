@@ -1,11 +1,19 @@
 package com.marrybye.aquaacrobatics.common.world;
 
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockLiquid;
+import net.minecraft.block.material.Material;
 import net.minecraft.init.Blocks;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityChest;
+import net.minecraft.world.ChunkPosition;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
+
+import com.marrybye.aquaacrobatics.common.block.IWaterCellBlock;
+import com.marrybye.aquaacrobatics.common.fluid.FluidlogManager;
 
 /**
  * Fast, non-cascading world-generation block helper.
@@ -86,7 +94,7 @@ public final class OceanBlockPlacer {
         if (y <= 0 || y >= 255 || block == null) return false;
         if (!isChunkLoaded(world, x, z)) return false;
 
-        if (block.hasTileEntity(meta)) {
+        if (block != Blocks.chest && block.hasTileEntity(meta)) {
             return world.setBlock(x, y, z, block, meta, 2);
         }
 
@@ -96,19 +104,60 @@ public final class OceanBlockPlacer {
         ExtendedBlockStorage[] arrays = chunk.getBlockStorageArray();
         int storageIdx = y >> 4;
         ExtendedBlockStorage storage = arrays[storageIdx];
+        Block previous = storage == null ? Blocks.air : storage.getBlockByExtId(lx, y & 15, lz);
+        int previousMeta = storage == null ? 0 : storage.getExtBlockMetadata(lx, y & 15, lz);
         if (storage == null) {
             if (block == Blocks.air) return true;
             storage = new ExtendedBlockStorage(storageIdx << 4, !world.provider.hasNoSky);
             arrays[storageIdx] = storage;
         }
+        int previousWaterLevel = previous != null && previous != block
+            ? getWorldgenWaterLevel(world, x, y, z, previous, previousMeta)
+            : -1;
         storage.func_150818_a(lx, y & 15, lz, block);
         storage.setExtBlockMetadata(lx, y & 15, lz, meta & 15);
+        if (FluidlogManager.enabled()) {
+            if (previousWaterLevel >= 0 && FluidlogManager.isFluidloggable(block)) {
+                // 26.4 RootPlacer/FoliagePlacer look at the fluid in the replaced cell. Water plants (seagrass, kelp,
+                // coral, sea pickles, bubble columns) and already waterlogged blocks hold water too, so replacing
+                // them must keep the cell waterlogged instead of turning it into a dry pocket underwater.
+                FluidlogManager.setWaterloggedWorldgen(world, x, y, z);
+            } else if (!FluidlogManager.isFluidloggable(block) && FluidlogManager.isWaterlogged(world, x, y, z)) {
+                FluidlogManager.clearWaterloggedWorldgen(world, x, y, z);
+            }
+        }
         int light = block.getLightValue(world, x, y, z);
         if (light > 0) {
             storage.setExtBlocklightValue(lx, y & 15, lz, light);
         }
+        if (block == Blocks.chest) {
+            ChunkPosition position = new ChunkPosition(lx, y, lz);
+            TileEntity existing = (TileEntity) chunk.chunkTileEntityMap.get(position);
+            if (!(existing instanceof TileEntityChest)) {
+                TileEntityChest chest = new TileEntityChest();
+                chest.blockType = Blocks.chest;
+                chest.blockMetadata = meta & 15;
+                // Worldgen populate runs after Chunk.onChunkLoad(), which is what normally adds chunk tile
+                // entities to the world's ticking list. Use World.setTileEntity so generated chests register in
+                // loadedTileEntityList (lid animation and chest opening/closing sounds require ticking).
+                world.setTileEntity(x, y, z, chest);
+            }
+        }
         chunk.isModified = true;
         return true;
+    }
+
+    /**
+     * Liquid level that a world-generation placement replaced, matching the fluid state of the cell: vanilla water
+     * and water plants/custom water cells are source cells (level 0), and an existing fluid-log entry keeps its level.
+     * Returns -1 for a dry cell.
+     */
+    private static int getWorldgenWaterLevel(World world, int x, int y, int z, Block block, int meta) {
+        if (block.getMaterial() == Material.water) {
+            return block instanceof BlockLiquid ? meta & 15 : 0;
+        }
+        if (block instanceof IWaterCellBlock) return 0;
+        return FluidlogManager.enabled() ? FluidlogManager.getWaterLevel(world, x, y, z) : -1;
     }
 
     /**
@@ -205,10 +254,10 @@ public final class OceanBlockPlacer {
      * Magma Blocks and Sea Pickles shine brightly right after worldgen without full-chunk relight overhead.
      */
     public static void propagateLocalBlockLight(World world, int startX, int startY, int startZ, int startLight) {
-        int[] qx = new int[512];
-        int[] qy = new int[512];
-        int[] qz = new int[512];
-        int[] ql = new int[512];
+        int[] qx = new int[4096];
+        int[] qy = new int[4096];
+        int[] qz = new int[4096];
+        int[] ql = new int[4096];
         int head = 0;
         int tail = 0;
 
@@ -237,7 +286,7 @@ public final class OceanBlockPlacer {
                 int nlx = nx & 15;
                 int nlz = nz & 15;
                 Block nb = nChunk.getBlock(nlx, ny, nlz);
-                int opacity = Math.max(1, nb.getLightOpacity());
+                int opacity = Math.max(1, nb.getLightOpacity(world, nx, ny, nz));
                 int nextLight = cl - opacity;
                 if (nextLight <= 0) continue;
 
@@ -255,6 +304,50 @@ public final class OceanBlockPlacer {
                 }
             }
         }
+    }
+
+    /**
+     * Updates the chunk height map and recomputes the skylight column after an opaque worldgen block was written
+     * directly into an ExtendedBlockStorage (bypassing Chunk.setBlock).
+     */
+    public static void updateColumnHeightAndSkylight(World world, int x, int y, int z) {
+        if (y < 0 || y >= 255 || !isChunkLoaded(world, x, z)) return;
+        Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
+        int lx = x & 15;
+        int lz = z & 15;
+        int column = (lz << 4) | lx;
+        int top = 255;
+        int height = top;
+        while (height > 0) {
+            Block block = chunk.getBlock(lx, height - 1, lz);
+            if (block == Blocks.air || block.getLightOpacity(world, x, height - 1, z) == 0) {
+                height--;
+                continue;
+            }
+            break;
+        }
+        chunk.heightMap[column] = height;
+        if (height < chunk.heightMapMinimum) chunk.heightMapMinimum = height;
+        boolean hasSky = !world.provider.hasNoSky;
+        if (hasSky) {
+            int light = 15;
+            for (int wy = top; wy >= 0; wy--) {
+                ExtendedBlockStorage storage = chunk.getBlockStorageArray()[wy >> 4];
+                if (storage == null) {
+                    if (light <= 0) break;
+                    continue;
+                }
+                int oldLight = storage.getExtSkylightValue(lx, wy & 15, lz);
+                if (light <= 0 && oldLight <= 0) break;
+                Block block = storage.getBlockByExtId(lx, wy & 15, lz);
+                int opacity = block.getLightOpacity(world, x, wy, z);
+                if (opacity == 0 && light != 15) opacity = 1;
+                light -= opacity;
+                if (light < 0) light = 0;
+                storage.setExtSkylightValue(lx, wy & 15, lz, light);
+            }
+        }
+        chunk.isModified = true;
     }
 
     private static void setBlockLightLoaded(World world, int x, int y, int z, int level) {

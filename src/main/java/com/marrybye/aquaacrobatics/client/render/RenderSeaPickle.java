@@ -49,7 +49,7 @@ public class RenderSeaPickle implements ISimpleBlockRenderingHandler {
         RenderBlocks renderer) {
         int meta = world.getBlockMetadata(x, y, z);
         int count = BlockSeaPickle.count(meta);
-        IIcon icon = block.getIcon(0, meta);
+        IIcon icon = renderer.hasOverrideBlockTexture() ? renderer.overrideBlockTexture : block.getIcon(0, meta);
         if (icon == null) return true;
         Tessellator tessellator = Tessellator.instance;
         // Never open or close the tessellator here: the chunk builder owns it.

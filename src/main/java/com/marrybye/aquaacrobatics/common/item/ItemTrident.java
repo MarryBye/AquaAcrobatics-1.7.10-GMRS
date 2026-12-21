@@ -1,9 +1,6 @@
 package com.marrybye.aquaacrobatics.common.item;
 
-import java.util.List;
-
 import net.minecraft.block.Block;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.ai.attributes.AttributeModifier;
@@ -11,8 +8,6 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.EnumAction;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.AxisAlignedBB;
-import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
@@ -21,6 +16,7 @@ import com.marrybye.aquaacrobatics.common.AquaCreativeTab;
 import com.marrybye.aquaacrobatics.common.enchantment.ModEnchantments;
 import com.marrybye.aquaacrobatics.common.entity.EntityThrownTrident;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
+import com.marrybye.aquaacrobatics.entity.player.IPlayerResizeable;
 
 /**
  * Port of Minecraft 26.4 {@code TridentItem}: extends {@link Item} (not {@code ItemSword}) so only trident
@@ -84,9 +80,28 @@ public class ItemTrident extends Item {
         return 72000;
     }
 
+    /** 26.4 {@code ItemStack.nextDamageWillBreak()}: a trident at max-1 cannot be used, thrown or riptided. */
+    private static boolean nextDamageWillBreak(ItemStack stack) {
+        return stack.isItemStackDamageable() && stack.getItemDamage() >= stack.getMaxDamage() - 1;
+    }
+
+    /**
+     * 26.4 {@code ItemStack.hurtWithoutBreaking(1, player)}: applies Unbreaking and clamps the damage at max-1 instead
+     * of destroying the trident.
+     */
+    private static void hurtWithoutBreaking(ItemStack stack, EntityPlayer player) {
+        if (player.capabilities.isCreativeMode) return;
+        if (stack == null || !stack.isItemStackDamageable()) return;
+        if (nextDamageWillBreak(stack)) return;
+        if (stack.attemptDamageItem(1, player.getRNG())) {
+            stack.setItemDamage(stack.getMaxDamage() - 1);
+        }
+    }
+
     @Override
     public ItemStack onItemRightClick(ItemStack stack, World world, EntityPlayer player) {
         if (!isEnabled()) return stack;
+        if (nextDamageWillBreak(stack)) return stack;
         int riptide = ModEnchantments.riptide(stack);
         if (riptide > 0 && !player.isInWater() && !player.isWet()) return stack;
         player.setItemInUse(stack, getMaxItemUseDuration(stack));
@@ -98,18 +113,22 @@ public class ItemTrident extends Item {
         if (!isEnabled()) return;
         int charge = getMaxItemUseDuration(stack) - timeLeft;
         if (charge < 10) return;
+        if (nextDamageWillBreak(stack)) return;
 
         int riptide = ModEnchantments.riptide(stack);
         if (riptide > 0) {
             if (!player.isInWater() && !player.isWet()) return;
             performRiptide(world, player, stack, riptide);
-            if (!world.isRemote) stack.damageItem(1, player);
+            if (!world.isRemote) {
+                hurtWithoutBreaking(stack, player);
+            }
             return;
         }
 
         player.swingItem();
         if (world.isRemote) return;
 
+        hurtWithoutBreaking(stack, player);
         EntityThrownTrident trident = new EntityThrownTrident(world, player, stack.copy());
         float pitch = player.rotationPitch / 180.0F * (float) Math.PI;
         float yaw = player.rotationYaw / 180.0F * (float) Math.PI;
@@ -148,32 +167,18 @@ public class ItemTrident extends Item {
         if (player.onGround) {
             player.moveEntity(0.0D, 1.1999999D, 0.0D);
         }
-        if (player instanceof com.marrybye.aquaacrobatics.entity.player.IPlayerResizeable resizeable) {
+        if (player instanceof IPlayerResizeable resizeable) {
             resizeable.startSpinAttack(20);
         }
         if (!world.isRemote) {
+            player.velocityChanged = true;
             String riptideSound = level >= 3 ? "aquaacrobatics:item.trident.riptide_3"
                 : (level == 2 ? "aquaacrobatics:item.trident.riptide_2" : "aquaacrobatics:item.trident.riptide_1");
             world.playSoundAtEntity(player, riptideSound, 1.0F, 1.0F);
-
-            // Initial melee burst around launch point; ongoing spin collisions are handled in EntityPlayerMixin.
-            AxisAlignedBB area = player.boundingBox.expand(2.0D, 2.0D, 2.0D);
-            @SuppressWarnings("unchecked")
-            List<Entity> entities = world.getEntitiesWithinAABBExcludingEntity(player, area);
-            for (Entity entity : entities) {
-                if (!(entity instanceof EntityLivingBase) || entity == player) continue;
-                EntityLivingBase target = (EntityLivingBase) entity;
-                if (!target.isEntityAlive()) continue;
-                target.attackEntityFrom(DamageSource.causePlayerDamage(player), 8.0F);
-            }
         }
     }
 
-    public static boolean hasLoyalty(ItemStack stack) {
-        return ModEnchantments.loyalty(stack) > 0;
-    }
-
     private static boolean isEnabled() {
-        return ConfigHandler.oceanConfig == null || ConfigHandler.oceanConfig.enableTrident;
+        return ConfigHandler.OceanConfig.enableTrident;
     }
 }

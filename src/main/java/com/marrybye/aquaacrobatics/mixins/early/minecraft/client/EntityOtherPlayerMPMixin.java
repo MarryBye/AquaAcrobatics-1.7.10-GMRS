@@ -32,7 +32,7 @@ public abstract class EntityOtherPlayerMPMixin extends AbstractClientPlayer {
             value = "INVOKE",
             target = "net/minecraft/client/entity/AbstractClientPlayer.onUpdate ()V",
             shift = At.Shift.AFTER))
-    private void onUpdated(CallbackInfo ci) {
+    private void aqua$onUpdated(CallbackInfo ci) {
         this.yOffset = 0.0F; // Prevent height desync for remote players
     }
 }

@@ -72,6 +72,7 @@ public final class WorldGenMonument {
                 if (!isValidMonumentSite(wcm, originX, originZ)) continue;
 
                 OceanMonumentPieces.MonumentBuilding building = getOrCreateBuilding(
+                    world,
                     seed,
                     originChunkX,
                     originChunkZ,
@@ -80,6 +81,8 @@ public final class WorldGenMonument {
                     baseY);
 
                 if (building.bb.intersectsXZ(chunkBB)) {
+                    OceanStructureData.get(world)
+                        .addMonument(originX, baseY, originZ);
                     Random pieceRand = new Random(regionSeed ^ (chunkX * 4987142L) ^ (chunkZ * 5947611L));
                     building.postProcess(world, pieceRand, chunkBB);
                     OceanBlockPlacer.relightChunk(world, chunkX, chunkZ);
@@ -94,43 +97,17 @@ public final class WorldGenMonument {
      * monument guardian respawning without extra world save bloat.
      */
     public static OceanMonumentPieces.BBox findNearbyMonument(World world, int blockX, int blockZ, int maxDistBlocks) {
-        WorldChunkManager wcm = world.getWorldChunkManager();
-        if (wcm == null) return null;
-        int chunkX = blockX >> 4;
-        int chunkZ = blockZ >> 4;
-        int regionX = Math.floorDiv(chunkX, SPACING);
-        int regionZ = Math.floorDiv(chunkZ, SPACING);
-        long seed = world.getSeed();
-        int seaLevel = OceanBlockPlacer.seaLevel(world);
-        int baseY = Math.max(15, seaLevel - 24);
-        int maxDistSq = maxDistBlocks * maxDistBlocks;
+        int[] monument = OceanStructureData.get(world)
+            .findNearestMonument(blockX, blockZ, maxDistBlocks);
+        if (monument == null) return null;
+        int originX = monument[0];
+        int baseY = monument[1];
+        int originZ = monument[2];
+        return new OceanMonumentPieces.BBox(originX - 29, baseY, originZ - 29, originX + 28, baseY + 22, originZ + 28);
+    }
 
-        for (int rx = regionX - 1; rx <= regionX + 1; rx++) {
-            for (int rz = regionZ - 1; rz <= regionZ + 1; rz++) {
-                long regionSeed = (long) rx * 341873128712L + (long) rz * 132897987541L + seed + SALT;
-                Random regionRand = new Random(regionSeed);
-                int range = SPACING - SEPARATION;
-                int originChunkX = rx * SPACING + (regionRand.nextInt(range) + regionRand.nextInt(range)) / 2;
-                int originChunkZ = rz * SPACING + (regionRand.nextInt(range) + regionRand.nextInt(range)) / 2;
-
-                int originX = originChunkX * 16 + 8;
-                int originZ = originChunkZ * 16 + 8;
-                int dx = blockX - originX;
-                int dz = blockZ - originZ;
-                if (dx * dx + dz * dz > maxDistSq) continue;
-
-                if (!isValidMonumentSite(wcm, originX, originZ)) continue;
-
-                return new OceanMonumentPieces.BBox(
-                    originX - 29,
-                    baseY,
-                    originZ - 29,
-                    originX + 28,
-                    baseY + 22,
-                    originZ + 28);
-            }
-        }
-        return null;
+    public static synchronized void clearCache() {
+        CACHE.clear();
     }
 
     private static boolean isValidMonumentSite(WorldChunkManager wcm, int originX, int originZ) {
@@ -145,9 +122,12 @@ public final class WorldGenMonument {
             && AquaBiomes.isOcean(wcm.getBiomeGenAt(originX + 29, originZ + 29));
     }
 
-    private static synchronized OceanMonumentPieces.MonumentBuilding getOrCreateBuilding(long seed, int originChunkX,
-        int originChunkZ, int west, int north, int baseY) {
-        long key = (seed * 31L) ^ (((long) originChunkX << 32) | (originChunkZ & 0xFFFFFFFFL)) ^ (baseY * 0x9E3779B9L);
+    private static synchronized OceanMonumentPieces.MonumentBuilding getOrCreateBuilding(World world, long seed,
+        int originChunkX, int originChunkZ, int west, int north, int baseY) {
+        int dimensionId = world.provider != null ? world.provider.dimensionId : 0;
+        long key = (seed * 31L) ^ (((long) originChunkX << 32) | (originChunkZ & 0xFFFFFFFFL))
+            ^ (baseY * 0x9E3779B9L)
+            ^ ((long) dimensionId * 0xC2B2AE3D27D4EB4FL);
         OceanMonumentPieces.MonumentBuilding building = CACHE.get(key);
         if (building == null) {
             Random buildRand = new Random(seed ^ (originChunkX * 341873128712L) ^ (originChunkZ * 132897987541L));

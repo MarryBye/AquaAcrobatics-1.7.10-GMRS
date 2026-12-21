@@ -16,11 +16,9 @@ import com.marrybye.aquaacrobatics.common.fluid.FluidlogManager;
  * templates, spacing=24, separation=4, salt=165745295.
  *
  * <p>
- * Every shipwreck template is at most 28 blocks long and fits completely inside the 32x32 {@code 2x2} chunk window
- * {@code (originChunkX..originChunkX+1, originChunkZ..originChunkZ+1)} that Forge guarantees is already generated and
- * loaded when {@code IWorldGenerator.generate(originChunkX, originChunkZ)} runs. Placing the full hull in a single
- * pass lets us sample the exact seabed under the footprint in any world generator (vanilla, RWG, BoP, etc.) with zero
- * floating hulls, zero chunk-border shearing, and zero cascading chunk loads.
+ * Every chunk intersecting the hull writes only its own clipped slice (like {@link WorldGenMonument}) instead of
+ * touching unpoulated neighbour chunks. The hull floor sample is cached per region so all slices agree on the same
+ * anchor height.
  */
 public final class WorldGenShipwreck {
 
@@ -53,63 +51,88 @@ public final class WorldGenShipwreck {
         int regionX = Math.floorDiv(chunkX, SPACING);
         int regionZ = Math.floorDiv(chunkZ, SPACING);
         long seed = world.getSeed();
+        int dimId = world.provider != null ? world.provider.dimensionId : 0;
+        int chunkMinX = chunkX * 16;
+        int chunkMaxX = chunkMinX + 15;
+        int chunkMinZ = chunkZ * 16;
+        int chunkMaxZ = chunkMinZ + 15;
 
-        long regionSeed = (long) regionX * 341873128712L + (long) regionZ * 132897987541L + seed + SALT;
-        Random shipRand = new Random(regionSeed);
-        int range = SPACING - SEPARATION;
-        int originChunkX = regionX * SPACING + shipRand.nextInt(range);
-        int originChunkZ = regionZ * SPACING + shipRand.nextInt(range);
-        if (chunkX != originChunkX || chunkZ != originChunkZ) return;
+        for (int rx = regionX - 1; rx <= regionX + 1; rx++) {
+            for (int rz = regionZ - 1; rz <= regionZ + 1; rz++) {
+                long regionSeed = (long) rx * 341873128712L + (long) rz * 132897987541L + seed + SALT;
+                Random shipRand = new Random(regionSeed);
+                int range = SPACING - SEPARATION;
+                int originChunkX = rx * SPACING + shipRand.nextInt(range);
+                int originChunkZ = rz * SPACING + shipRand.nextInt(range);
 
-        int windowMinX = originChunkX * 16;
-        int windowMinZ = originChunkZ * 16;
-        int windowMaxX = windowMinX + 31;
-        int windowMaxZ = windowMinZ + 31;
+                int windowMinX = originChunkX * 16;
+                int windowMinZ = originChunkZ * 16;
+                int rotation = shipRand.nextInt(4);
+                BiomeGenBase biome = wcm.getBiomeGenAt(windowMinX + 16, windowMinZ + 16);
+                boolean isBeach = AquaBiomes.isBeach(biome);
+                boolean isOcean = AquaBiomes.isOcean(biome);
+                if (!isOcean && !isBeach) continue;
 
-        int rotation = shipRand.nextInt(4);
-        BiomeGenBase biome = wcm.getBiomeGenAt(windowMinX + 16, windowMinZ + 16);
-        boolean isBeach = AquaBiomes.isBeach(biome);
-        boolean isOcean = AquaBiomes.isOcean(biome);
-        if (!isOcean && !isBeach) return;
+                String[] pool = isBeach ? BEACHED_TEMPLATES : OCEAN_TEMPLATES;
+                String templateName = pool[shipRand.nextInt(pool.length)];
+                ModernStructureTemplate template = ModernStructureTemplate.load(templateName);
+                if (template == null) continue;
+                int paletteIdx = template.paletteCount() > 1 ? shipRand.nextInt(template.paletteCount()) : 0;
 
-        String[] pool = isBeach ? BEACHED_TEMPLATES : OCEAN_TEMPLATES;
-        String templateName = pool[shipRand.nextInt(pool.length)];
-        ModernStructureTemplate template = ModernStructureTemplate.load(templateName);
-        if (template == null) return;
-        int paletteIdx = template.paletteCount() > 1 ? shipRand.nextInt(template.paletteCount()) : 0;
+                int rotX = template.rotatedSizeX(rotation);
+                int rotZ = template.rotatedSizeZ(rotation);
+                int startX = windowMinX + Math.max(1, (32 - rotX) / 2);
+                int startZ = windowMinZ + Math.max(1, (32 - rotZ) / 2);
+                int maxX = startX + rotX - 1;
+                int maxZ = startZ + rotZ - 1;
+                if (maxX < chunkMinX || startX > chunkMaxX || maxZ < chunkMinZ || startZ > chunkMaxZ) continue;
 
-        int rotX = template.rotatedSizeX(rotation);
-        int rotZ = template.rotatedSizeZ(rotation);
-        // Center the hull inside the guaranteed-loaded 32x32 2x2 population window.
-        int startX = windowMinX + Math.max(1, (32 - rotX) / 2);
-        int startZ = windowMinZ + Math.max(1, (32 - rotZ) / 2);
+                long floorKey = regionSeed ^ ((long) dimId * 0xC2B2AE3D27D4EB4FL);
+                OceanStructureData structureData = OceanStructureData.get(world);
+                Integer cachedFloor = structureData.getShipwreckBaseY(floorKey);
+                int seaLevel = OceanBlockPlacer.seaLevel(world);
+                int baseY;
+                if (cachedFloor != null) {
+                    baseY = cachedFloor.intValue();
+                } else {
+                    baseY = sampleHullFloor(world, startX, startZ, rotX, rotZ, isBeach, seaLevel);
+                    if (baseY < 0) {
+                        // The footprint is not loaded yet. Do not invent a floating anchor around seaLevel - 6;
+                        // another slice that can sample real terrain will determine and persist the anchor.
+                        continue;
+                    }
+                    structureData.putShipwreckBaseY(floorKey, baseY);
+                }
+                if (baseY < 0) continue;
 
-        int seaLevel = OceanBlockPlacer.seaLevel(world);
-        int baseY = sampleHullFloor(world, startX, startZ, rotX, rotZ, isBeach, seaLevel);
-        if (baseY < 0) return;
-
-        final boolean underwater = !isBeach;
-        boolean placed = template.placeInChunk(
-            world,
-            new Random(regionSeed ^ 0x9E3779B97F4A7C15L),
-            startX,
-            baseY,
-            startZ,
-            rotation,
-            paletteIdx,
-            windowMinX,
-            windowMaxX,
-            windowMinZ,
-            windowMaxZ,
-            1.0F,
-            underwater,
-            (w, r, wx, wy, wz, marker, rot) -> handleMarker(w, r, wx, wy, wz, marker, underwater, seaLevel));
-        if (placed) {
-            int maxCX = (startX + rotX - 1) >> 4;
-            int maxCZ = (startZ + rotZ - 1) >> 4;
-            for (int cx = startX >> 4; cx <= maxCX; cx++) {
-                for (int cz = startZ >> 4; cz <= maxCZ; cz++) {
-                    OceanBlockPlacer.relightChunk(world, cx, cz);
+                final boolean underwater = !isBeach;
+                final int placementRotation = rotation;
+                boolean placed = template.placeInChunk(
+                    world,
+                    new Random(regionSeed ^ 0x9E3779B97F4A7C15L),
+                    startX,
+                    baseY,
+                    startZ,
+                    rotation,
+                    paletteIdx,
+                    chunkMinX,
+                    chunkMaxX,
+                    chunkMinZ,
+                    chunkMaxZ,
+                    1.0F,
+                    underwater,
+                    (w, r, wx, wy, wz, marker, markerRot) -> handleMarker(
+                        w,
+                        r,
+                        wx,
+                        wy,
+                        wz,
+                        marker,
+                        underwater,
+                        seaLevel,
+                        markerRot == 0 ? placementRotation : markerRot));
+                if (placed) {
+                    OceanBlockPlacer.relightChunk(world, chunkX, chunkZ);
                 }
             }
         }
@@ -149,10 +172,9 @@ public final class WorldGenShipwreck {
         if (isBeach) {
             return Math.max(seaLevel - 2, Math.min(seaLevel + 12, avg));
         }
-        // Sunken hull: verify the center column is actually submerged, then anchor midway between min and avg so the
-        // hull rests naturally on sloped ocean floors without being rejected by a slope at one corner.
         int checkFloor = centerFloor > 8 ? centerFloor : avg;
-        if (!OceanBlockPlacer.isWaterLoaded(world, cx, Math.min(seaLevel - 1, checkFloor + 1), cz)) {
+        if (OceanBlockPlacer.isChunkLoaded(world, cx, cz)
+            && !OceanBlockPlacer.isWaterLoaded(world, cx, Math.min(seaLevel - 1, checkFloor + 1), cz)) {
             return -1;
         }
         int anchor = (min + avg) / 2;
@@ -170,31 +192,30 @@ public final class WorldGenShipwreck {
     }
 
     private static void handleMarker(World world, Random rand, int x, int y, int z, String marker, boolean underwater,
-        int seaLevel) {
+        int seaLevel, int rotation) {
         if (!"map_chest".equals(marker) && !"treasure_chest".equals(marker)
             && !"supply_chest".equals(marker)
             && !"chest".equals(marker)) {
             return;
         }
-        int cx = x;
         int cy = y;
-        int cz = z;
         if (OceanBlockPlacer.getBlockLoaded(world, x, y - 1, z) == Blocks.chest) {
             cy = y - 1;
         } else if (OceanBlockPlacer.getBlockLoaded(world, x, y, z) != Blocks.chest) {
-            world.setBlock(cx, cy, cz, Blocks.chest, 2, 2);
-            if (underwater && cy < seaLevel) {
-                FluidlogManager.setWaterloggedWorldgen(world, cx, cy, cz);
-            }
+            OceanBlockPlacer
+                .setBlockFast(world, x, y, z, Blocks.chest, ModernStructureTemplate.chestMetaForRotation(rotation));
         }
-        TileEntity tile = world.getTileEntity(cx, cy, cz);
+        if (underwater && cy < seaLevel) {
+            FluidlogManager.setWaterloggedWorldgen(world, x, cy, z);
+        }
+        TileEntity tile = world.getTileEntity(x, cy, z);
         if (tile instanceof TileEntityChest) {
             if ("supply_chest".equals(marker)) {
                 OceanLoot.fillShipwreckSupply((TileEntityChest) tile, rand);
             } else if ("treasure_chest".equals(marker)) {
-                OceanLoot.fillShipwreck((TileEntityChest) tile, rand, true);
+                OceanLoot.fillShipwreckTreasure((TileEntityChest) tile, rand);
             } else {
-                OceanLoot.fillShipwreck((TileEntityChest) tile, rand, false);
+                OceanLoot.fillShipwreckMap((TileEntityChest) tile, rand);
             }
         }
     }

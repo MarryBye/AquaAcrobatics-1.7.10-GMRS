@@ -14,34 +14,39 @@ import com.marrybye.aquaacrobatics.common.entity.EntityDrowned;
 public class ModelDrowned extends ModelBiped {
 
     public ModelDrowned() {
-        super(0.0F, 0.0F, 64, 64);
+        this(0.0F);
+    }
+
+    /** Creates the model with every box inflated like 26.4 {@code CubeDeformation} (0.25F for the outer layer). */
+    public ModelDrowned(float inflation) {
+        super(inflation, 0.0F, 64, 64);
 
         bipedHead = new ModelRenderer(this, 0, 0);
-        bipedHead.addBox(-4.0F, -8.0F, -4.0F, 8, 8, 8);
+        bipedHead.addBox(-4.0F, -8.0F, -4.0F, 8, 8, 8, inflation);
         bipedHead.setRotationPoint(0.0F, 0.0F, 0.0F);
 
         bipedHeadwear = new ModelRenderer(this, 32, 0);
-        bipedHeadwear.addBox(-4.0F, -8.0F, -4.0F, 8, 8, 8, 0.5F);
+        bipedHeadwear.addBox(-4.0F, -8.0F, -4.0F, 8, 8, 8, inflation + 0.5F);
         bipedHeadwear.setRotationPoint(0.0F, 0.0F, 0.0F);
 
         bipedBody = new ModelRenderer(this, 16, 16);
-        bipedBody.addBox(-4.0F, 0.0F, -2.0F, 8, 12, 4);
+        bipedBody.addBox(-4.0F, 0.0F, -2.0F, 8, 12, 4, inflation);
         bipedBody.setRotationPoint(0.0F, 0.0F, 0.0F);
 
         bipedRightArm = new ModelRenderer(this, 40, 16);
-        bipedRightArm.addBox(-3.0F, -2.0F, -2.0F, 4, 12, 4);
+        bipedRightArm.addBox(-3.0F, -2.0F, -2.0F, 4, 12, 4, inflation);
         bipedRightArm.setRotationPoint(-5.0F, 2.0F, 0.0F);
 
         bipedLeftArm = new ModelRenderer(this, 32, 48);
-        bipedLeftArm.addBox(-1.0F, -2.0F, -2.0F, 4, 12, 4);
+        bipedLeftArm.addBox(-1.0F, -2.0F, -2.0F, 4, 12, 4, inflation);
         bipedLeftArm.setRotationPoint(5.0F, 2.0F, 0.0F);
 
         bipedRightLeg = new ModelRenderer(this, 0, 16);
-        bipedRightLeg.addBox(-2.0F, 0.0F, -2.0F, 4, 12, 4);
+        bipedRightLeg.addBox(-2.0F, 0.0F, -2.0F, 4, 12, 4, inflation);
         bipedRightLeg.setRotationPoint(-1.9F, 12.0F, 0.0F);
 
         bipedLeftLeg = new ModelRenderer(this, 16, 48);
-        bipedLeftLeg.addBox(-2.0F, 0.0F, -2.0F, 4, 12, 4);
+        bipedLeftLeg.addBox(-2.0F, 0.0F, -2.0F, 4, 12, 4, inflation);
         bipedLeftLeg.setRotationPoint(1.9F, 12.0F, 0.0F);
     }
 
@@ -109,8 +114,8 @@ public class ModelDrowned extends ModelBiped {
             float legKick = swim * 0.55F * MathHelper.sin(0.1F * ageInTicks);
             this.bipedLeftLeg.rotateAngleX -= legKick;
             this.bipedRightLeg.rotateAngleX += legKick;
-            this.bipedHead.rotateAngleX = 0.0F;
-            this.bipedHeadwear.rotateAngleX = 0.0F;
+            this.bipedHead.rotateAngleX = rotLerpRad(swim, this.bipedHead.rotateAngleX, 0.0F);
+            this.bipedHeadwear.rotateAngleX = rotLerpRad(swim, this.bipedHeadwear.rotateAngleX, 0.0F);
         }
     }
 

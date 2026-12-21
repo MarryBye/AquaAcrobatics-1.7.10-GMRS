@@ -4,6 +4,7 @@ import net.minecraft.block.material.Material;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.MathHelper;
+import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.client.GuiIngameForge;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 
@@ -13,24 +14,28 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 
 public class AirMeterHandler {
 
+    private static final ResourceLocation ICONS = new ResourceLocation("textures/gui/icons.png");
+
     private final Minecraft mc = Minecraft.getMinecraft();
 
     @SuppressWarnings("unused")
     @SubscribeEvent
     public void onRenderGameOverlay(final RenderGameOverlayEvent.Pre evt) {
 
-        if (evt.type != RenderGameOverlayEvent.ElementType.AIR) {
+        if (evt.type != RenderGameOverlayEvent.ElementType.AIR || evt.isCanceled()) {
 
             return;
         }
 
+        if (!(this.mc.renderViewEntity instanceof EntityPlayer)) return;
         EntityPlayer playerIn = (EntityPlayer) this.mc.renderViewEntity;
-        assert playerIn != null;
+        if (playerIn.capabilities.disableDamage) return;
         if (!playerIn.isInsideOfMaterial(Material.water) && playerIn.getAir() < 300) {
 
             this.mc.mcProfiler.startSection("air");
             GL11.glEnable(GL11.GL_BLEND);
-            // GlStateManager.enableBlend();
+            this.mc.getTextureManager()
+                .bindTexture(ICONS);
             int left = evt.resolution.getScaledWidth() / 2 + 91;
             int top = evt.resolution.getScaledHeight() - GuiIngameForge.right_height;
             int air = playerIn.getAir();
@@ -43,7 +48,6 @@ public class AirMeterHandler {
 
             GuiIngameForge.right_height += 10;
             GL11.glDisable(GL11.GL_BLEND);
-            // GlStateManager.disableBlend();
             this.mc.mcProfiler.endSection();
         }
     }

@@ -14,6 +14,4 @@ public interface IPlayerSPSwimming {
 
     boolean isMovingForward(float moveForward, float moveStrafe);
 
-    boolean canPerformElytraTakeoff();
-
 }

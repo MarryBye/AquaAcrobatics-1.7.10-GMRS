@@ -13,7 +13,13 @@ public final class ModEntities {
         EntityRegistry.registerModEntity(EntityAquaFish.class, "aqua_fish", id++, AquaAcrobatics.instance, 64, 3, true);
         EntityRegistry.registerModEntity(EntityDrowned.class, "drowned", id++, AquaAcrobatics.instance, 80, 3, true);
         EntityRegistry.registerModEntity(EntityGuardian.class, "guardian", id++, AquaAcrobatics.instance, 80, 3, true);
-        EntityRegistry
-            .registerModEntity(EntityThrownTrident.class, "thrown_trident", id++, AquaAcrobatics.instance, 64, 1, true);
+        EntityRegistry.registerModEntity(
+            EntityThrownTrident.class,
+            "thrown_trident",
+            id++,
+            AquaAcrobatics.instance,
+            64,
+            20,
+            false);
     }
 }

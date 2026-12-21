@@ -6,7 +6,6 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 
-import com.marrybye.aquaacrobatics.common.entity.EntityThrownTrident;
 import com.marrybye.aquaacrobatics.common.item.ModItems;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -16,9 +15,13 @@ public class TridentHandler {
 
     @SubscribeEvent
     public void onLivingHurt(LivingHurtEvent event) {
-        if (event.source.getSourceOfDamage() instanceof EntityThrownTrident) return;
+        if (event.source == null) return;
         Entity source = event.source.getEntity();
         if (!(source instanceof EntityPlayer)) return;
+        // Direct melee hit only: projectiles (including our thrown trident, which adds Impaling itself) and indirect
+        // damage sources must not receive the melee bonus.
+        if (event.source.getSourceOfDamage() != source) return;
+        if (!"player".equals(event.source.damageType)) return;
         EntityPlayer player = (EntityPlayer) source;
         ItemStack held = player.getCurrentEquippedItem();
         if (held == null || held.getItem() != ModItems.trident) return;

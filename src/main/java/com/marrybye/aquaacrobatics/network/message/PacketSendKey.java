@@ -24,7 +24,7 @@ public class PacketSendKey implements IMessage {
     @Override
     public void fromBytes(ByteBuf buf) {
         int idx = buf.readInt();
-        if (idx >= KeybindPacket.values().length) keybind = KeybindPacket.UNKNOWN;
+        if (idx < 0 || idx >= KeybindPacket.values().length) keybind = KeybindPacket.UNKNOWN;
         else keybind = KeybindPacket.values()[idx];
     }
 

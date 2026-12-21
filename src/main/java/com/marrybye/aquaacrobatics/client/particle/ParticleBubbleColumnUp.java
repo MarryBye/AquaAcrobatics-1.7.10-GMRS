@@ -51,6 +51,15 @@ public class ParticleBubbleColumnUp extends EntityFX {
             this.setDead();
             if (this.rand.nextFloat() < 0.5F) {
                 this.worldObj.spawnParticle("splash", this.posX, this.posY, this.posZ, 0.0D, 0.0D, 0.0D);
+                this.worldObj.spawnParticle("bubble", this.posX, this.posY, this.posZ, 0.0D, 0.02D, 0.0D);
+                this.worldObj.playSound(
+                    this.posX,
+                    this.posY,
+                    this.posZ,
+                    "aquaacrobatics:block.bubble_column.bubble_pop",
+                    1.0F,
+                    1.0F,
+                    false);
             }
         }
     }

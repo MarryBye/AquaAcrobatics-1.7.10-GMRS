@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.marrybye.aquaacrobatics.client.render.FluidlogRenderState;
 import com.marrybye.aquaacrobatics.client.render.WaterCellRenderer;
 import com.marrybye.aquaacrobatics.client.render.WaterShaderCompat;
 import com.marrybye.aquaacrobatics.common.fluid.FluidlogManager;
@@ -32,30 +33,48 @@ public abstract class RenderBlocksMixin {
     @Inject(method = "renderBlockByRenderType", at = @At("HEAD"), cancellable = true)
     private void aqua$renderWaterCell(Block block, int x, int y, int z, CallbackInfoReturnable<Boolean> cir) {
         if (!WaterCellRenderer.isChunkRender(this.blockAccess)) return;
+        int pass = ForgeHooksClient.getWorldRenderPass();
 
+        // Underwater plants and bubble columns keep their cutout geometry in pass 0 (with alpha test and depth
+        // writes) and only emit their water volume in pass 1. In pass 1 skip the cross geometry and draw the water
+        // cell alone, so the translucent water surface blends over the already depth-tested plant at every angle
+        // instead of depending on per-block draw order in the non-depth-writing translucent pass.
         if (WaterCellRenderer.shouldRenderWaterCell(block, this.blockAccess)) {
-            short previous = WaterShaderCompat.begin();
-            try {
-                WaterCellRenderer.render(Tessellator.instance, this.blockAccess, x, y, z);
-            } finally {
-                WaterShaderCompat.end(previous);
+            if (pass != 1) return;
+            FluidlogRenderState.clear();
+            boolean rendered = false;
+            if (ConfigHandler.FluidlogConfig.renderWater) {
+                Tessellator tessellator = com.marrybye.aquaacrobatics.client.render.TessellatorAccess.current();
+                short previous = WaterShaderCompat.begin(tessellator);
+                try {
+                    rendered = WaterCellRenderer.render(tessellator, this.blockAccess, x, y, z);
+                } finally {
+                    WaterShaderCompat.end(tessellator, previous);
+                }
             }
+            cir.setReturnValue(rendered);
             return;
         }
 
         // Solid waterloggable blocks (fences, slabs, stairs, chests, ...) render their own solid geometry in pass 0
         // and only emit their waterlogged water volume in pass 1.
-        if (ForgeHooksClient.getWorldRenderPass() == 1 && block.getRenderBlockPass() == 0
+        if (pass == 1 && block.getRenderBlockPass() == 0
             && FluidlogManager.enabled()
             && FluidlogManager.isFluidloggable(block)) {
+            if (FluidlogRenderState.isNaturalPass1(block)) {
+                FluidlogRenderState.clear();
+                return;
+            }
+            FluidlogRenderState.clear();
             boolean rendered = false;
-            if ((ConfigHandler.fluidlogConfig == null || ConfigHandler.fluidlogConfig.renderWater)
+            if (ConfigHandler.FluidlogConfig.renderWater
                 && FluidlogManager.getWaterLevel(this.blockAccess, x, y, z) >= 0) {
-                short previous = WaterShaderCompat.begin();
+                Tessellator tessellator = com.marrybye.aquaacrobatics.client.render.TessellatorAccess.current();
+                short previous = WaterShaderCompat.begin(tessellator);
                 try {
-                    rendered = WaterCellRenderer.render(Tessellator.instance, this.blockAccess, x, y, z);
+                    rendered = WaterCellRenderer.render(tessellator, this.blockAccess, x, y, z);
                 } finally {
-                    WaterShaderCompat.end(previous);
+                    WaterShaderCompat.end(tessellator, previous);
                 }
             }
             cir.setReturnValue(rendered);

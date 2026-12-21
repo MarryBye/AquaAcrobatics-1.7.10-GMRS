@@ -9,16 +9,17 @@ import net.minecraft.world.World;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
-import org.spongepowered.asm.mixin.injection.Redirect;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
 import com.marrybye.aquaacrobatics.entity.IBubbleColumnInteractable;
-import com.marrybye.aquaacrobatics.entity.Pose;
 import com.marrybye.aquaacrobatics.entity.player.IPlayerResizeable;
 
 @SuppressWarnings("unused")
@@ -47,10 +48,25 @@ public abstract class EntityMixin implements IBubbleColumnInteractable {
     public double posZ;
 
     @Shadow
+    public int ticksExisted;
+
+    @Shadow
     public abstract float getEyeHeight();
 
-    @Redirect(method = "moveEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/Entity;isSneaking()Z"))
-    public boolean isSneaking(Entity entity) {
+    @Unique
+    private int aqua$lastBubbleTick = -1;
+    @Unique
+    private boolean aqua$bubbleApplied;
+    @Unique
+    private boolean aqua$bubbleAirAbove;
+    @Unique
+    private double aqua$bubbleBaseY;
+
+    @Unique
+    @WrapOperation(
+        method = "moveEntity",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/Entity;isSneaking()Z"))
+    public boolean aqua$isSneaking(Entity entity, Operation<Boolean> original) {
 
         // patches two calls to allow falling off blocks when not pressing sneak key but being in crouching pose
         if (entity instanceof IPlayerResizeable) {
@@ -58,35 +74,68 @@ public abstract class EntityMixin implements IBubbleColumnInteractable {
             return ((IPlayerResizeable) entity).isActuallySneaking();
         }
 
-        return this.isSneaking();
+        return original.call(entity);
     }
 
     /*
      * This is a bit of a hack, but it works
      * for some reason, the orignal value will make IsInWater return false even when the entity is in water
      */
+    @Unique
     @ModifyConstant(method = "handleWaterMovement", constant = @Constant(doubleValue = -0.4000000059604645D))
-    private double adjustWaterMovementY(double original) {
-        return (this instanceof IPlayerResizeable && ((IPlayerResizeable) this).getPose() == Pose.SWIMMING)
-            ? -0.2500000059604645D
-            : original;
+    private double aqua$adjustWaterMovementY(double original) {
+        if (this instanceof IPlayerResizeable) {
+            IPlayerResizeable resizeable = (IPlayerResizeable) this;
+            if (resizeable.getSize(resizeable.getPose()).height < 0.85F) {
+                return -0.2500000059604645D;
+            }
+        }
+        return original;
     }
 
-    @Inject(method = "isInsideOfMaterial", require = 0, at = @At("HEAD"), cancellable = true)
+    @Unique
+    @Inject(method = "isInsideOfMaterial", at = @At("HEAD"), cancellable = true)
     private void aqua$insideWaterlogged(Material material,
         org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
         if (material == Material.water) {
             int x = net.minecraft.util.MathHelper.floor_double(posX);
-            int y = net.minecraft.util.MathHelper.floor_double(posY + getEyeHeight());
+            double eyeY = posY + getEyeHeight();
+            int y = net.minecraft.util.MathHelper.floor_double(eyeY);
             int z = net.minecraft.util.MathHelper.floor_double(posZ);
             if (com.marrybye.aquaacrobatics.common.fluid.FluidlogManager.isWaterlogged(worldObj, x, y, z)) {
-                cir.setReturnValue(true);
+                int level = com.marrybye.aquaacrobatics.common.fluid.FluidlogManager.getWaterLevel(worldObj, x, y, z);
+                Block above = worldObj.getBlock(x, y + 1, z);
+                float surfaceY;
+                if (above.getMaterial() == Material.water
+                    || com.marrybye.aquaacrobatics.common.fluid.FluidlogManager.getWaterLevel(worldObj, x, y + 1, z)
+                        >= 0) {
+                    surfaceY = y + 1.0F;
+                } else {
+                    surfaceY = y + (1.0F - net.minecraft.block.BlockLiquid.getLiquidHeightPercent(level));
+                }
+                if (eyeY < surfaceY) {
+                    cir.setReturnValue(true);
+                }
             }
+        }
+    }
+
+    @Unique
+    private void aqua$prepareBubbleTick() {
+        if (this.aqua$lastBubbleTick != this.ticksExisted) {
+            this.aqua$lastBubbleTick = this.ticksExisted;
+            this.aqua$bubbleApplied = false;
+            this.aqua$bubbleAirAbove = false;
         }
     }
 
     @Override
     public void onEnterBubbleColumn(boolean downwards) {
+        aqua$prepareBubbleTick();
+        if (this.aqua$bubbleApplied) return;
+        this.aqua$bubbleApplied = true;
+        this.aqua$bubbleAirAbove = false;
+        this.aqua$bubbleBaseY = this.motionY;
         if (!downwards) {
             this.motionY = Math.min(0.7, this.motionY + 0.06);
         } else this.motionY = Math.max(-0.3, this.motionY - 0.03);
@@ -95,13 +144,26 @@ public abstract class EntityMixin implements IBubbleColumnInteractable {
 
     @Override
     public void onEnterBubbleColumnWithAirAbove(boolean downwards) {
+        aqua$prepareBubbleTick();
+        if (this.aqua$bubbleApplied && this.aqua$bubbleAirAbove) return;
+        if (this.aqua$bubbleApplied) {
+            // 26.4 gives the air-above bubble cell priority. If an inside-column cell was processed first this tick,
+            // undo
+            // its smaller impulse before applying the surface launch impulse once.
+            this.motionY = this.aqua$bubbleBaseY;
+        } else {
+            this.aqua$bubbleBaseY = this.motionY;
+            this.aqua$bubbleApplied = true;
+        }
+        this.aqua$bubbleAirAbove = true;
         if (!downwards) {
             this.motionY = Math.min(1.8, this.motionY + 0.1);
         } else this.motionY = Math.max(-0.9, this.motionY - 0.03);
     }
 
+    @Unique
     @ModifyVariable(method = "moveEntity", ordinal = 0, name = "block", at = @At("LOAD"))
-    private Block getFakeClimbingBlock(Block original) {
+    private Block aqua$getFakeClimbingBlock(Block original) {
         if (ConfigHandler.MovementConfig.newClimbingBehavior && original instanceof BlockVine) return Blocks.ladder;
         return original;
     }

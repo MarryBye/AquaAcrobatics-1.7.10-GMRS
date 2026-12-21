@@ -37,15 +37,15 @@ public final class OceanMonumentPieces {
     private static final int[] STEP_Z = { 0, 0, -1, 1, 0, 0 };
     private static final int[] OPPOSITE = { DIR_UP, DIR_DOWN, DIR_SOUTH, DIR_NORTH, DIR_EAST, DIR_WEST };
 
-    private static final BlockSpec BASE_GRAY = new BlockSpec(ModBlocks.prismarine, 0);
-    private static final BlockSpec BASE_LIGHT = new BlockSpec(ModBlocks.prismarine, 1);
-    private static final BlockSpec BASE_BLACK = new BlockSpec(ModBlocks.prismarine, 2);
+    private static final BlockSpec BASE_GRAY = new BlockSpec(0, 0);
+    private static final BlockSpec BASE_LIGHT = new BlockSpec(0, 1);
+    private static final BlockSpec BASE_BLACK = new BlockSpec(0, 2);
     private static final BlockSpec DOT_DECO_DATA = BASE_LIGHT;
-    private static final BlockSpec LAMP_BLOCK = new BlockSpec(ModBlocks.seaLantern, 0);
-    private static final BlockSpec FILL_BLOCK = new BlockSpec(Blocks.water, 0);
-    private static final BlockSpec AIR_BLOCK = new BlockSpec(Blocks.air, 0);
-    private static final BlockSpec GOLD_BLOCK = new BlockSpec(Blocks.gold_block, 0);
-    private static final BlockSpec WET_SPONGE = new BlockSpec(ModBlocks.sponge, BlockSponge.WET);
+    private static final BlockSpec LAMP_BLOCK = new BlockSpec(1, 0);
+    private static final BlockSpec FILL_BLOCK = new BlockSpec(2, 0);
+    private static final BlockSpec AIR_BLOCK = new BlockSpec(3, 0);
+    private static final BlockSpec GOLD_BLOCK = new BlockSpec(4, 0);
+    private static final BlockSpec WET_SPONGE = new BlockSpec(5, BlockSponge.WET);
 
     private static final int GRIDROOM_SOURCE_INDEX = getRoomIndex(2, 0, 0);
     private static final int GRIDROOM_TOP_CONNECT_INDEX = getRoomIndex(2, 2, 0);
@@ -60,12 +60,31 @@ public final class OceanMonumentPieces {
 
     private static final class BlockSpec {
 
-        final Block block;
+        final int kind;
         final int meta;
 
-        BlockSpec(Block block, int meta) {
-            this.block = block;
+        BlockSpec(int kind, int meta) {
+            this.kind = kind;
             this.meta = meta;
+        }
+
+        Block block() {
+            switch (kind) {
+                case 0:
+                    return ModBlocks.prismarine;
+                case 1:
+                    return ModBlocks.seaLantern;
+                case 2:
+                    return Blocks.water;
+                case 3:
+                    return Blocks.air;
+                case 4:
+                    return Blocks.gold_block;
+                case 5:
+                    return ModBlocks.sponge;
+                default:
+                    return Blocks.air;
+            }
         }
     }
 
@@ -265,7 +284,7 @@ public final class OceanMonumentPieces {
             int wy = getWorldY(y);
             int wz = getWorldZ(x, z);
             if (chunkBB.isInsideXZ(wx, wz) && wy > 1 && wy < 254) {
-                OceanBlockPlacer.setBlockFast(world, wx, wy, wz, spec.block, spec.meta);
+                OceanBlockPlacer.setBlockFast(world, wx, wy, wz, spec.block(), spec.meta);
             }
         }
 
@@ -305,9 +324,9 @@ public final class OceanMonumentPieces {
                             continue;
                         }
                         if (wy >= OceanBlockPlacer.seaLevel(world)) {
-                            OceanBlockPlacer.setBlockFast(world, wx, wy, wz, AIR_BLOCK.block, 0);
+                            OceanBlockPlacer.setBlockFast(world, wx, wy, wz, AIR_BLOCK.block(), 0);
                         } else {
-                            OceanBlockPlacer.setBlockFast(world, wx, wy, wz, FILL_BLOCK.block, 0);
+                            OceanBlockPlacer.setBlockFast(world, wx, wy, wz, FILL_BLOCK.block(), 0);
                         }
                     }
                 }
@@ -353,15 +372,14 @@ public final class OceanMonumentPieces {
                 if (mat != Material.water && mat != Material.air && !mat.isReplaceable()) {
                     break;
                 }
-                OceanBlockPlacer.setBlockFast(world, wx, wy, wz, spec.block, spec.meta);
+                OceanBlockPlacer.setBlockFast(world, wx, wy, wz, spec.block(), spec.meta);
             }
         }
 
         void spawnElder(World world, BBox chunkBB, int x, int y, int z) {
             if (world.isRemote) return;
             if (world.difficultySetting == net.minecraft.world.EnumDifficulty.PEACEFUL) return;
-            if (com.marrybye.aquaacrobatics.config.ConfigHandler.oceanConfig != null
-                && !com.marrybye.aquaacrobatics.config.ConfigHandler.oceanConfig.spawnGuardians) {
+            if (!com.marrybye.aquaacrobatics.config.ConfigHandler.OceanConfig.spawnGuardians) {
                 return;
             }
             int wx = getWorldX(x, z);
@@ -571,7 +589,7 @@ public final class OceanMonumentPieces {
 
         @Override
         public void postProcess(World world, Random random, BBox chunkBB) {
-            int waterHeight = 64 - bb.minY;
+            int waterHeight = (OceanBlockPlacer.seaLevel(world) + 1) - bb.minY;
             generateWaterBox(world, chunkBB, 0, 0, 0, 58, waterHeight, 58);
             generateWing(false, 0, world, chunkBB);
             generateWing(true, 33, world, chunkBB);
@@ -1462,7 +1480,8 @@ public final class OceanMonumentPieces {
             if (roomDefinition.connections[DIR_UP] == null) {
                 generateBoxOnFillOnly(world, chunkBB, 1, 4, 1, 6, 4, 6, BASE_GRAY);
             }
-            boolean centerPillar = mainDesign != 0 && random.nextBoolean()
+            boolean centerPillar = mainDesign != 0
+                && (((roomDefinition.index * 31 + getWorldX(3, 3) * 17 + getWorldZ(3, 3)) & 1) != 0)
                 && !roomDefinition.hasOpening[DIR_DOWN]
                 && !roomDefinition.hasOpening[DIR_UP]
                 && roomDefinition.countOpenings() > 1;

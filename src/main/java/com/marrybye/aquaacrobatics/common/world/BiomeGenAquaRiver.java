@@ -1,9 +1,6 @@
 package com.marrybye.aquaacrobatics.common.world;
 
-import java.util.Random;
-
 import net.minecraft.entity.passive.EntitySquid;
-import net.minecraft.world.World;
 import net.minecraft.world.biome.BiomeGenBase;
 
 /**
@@ -22,6 +19,8 @@ public class BiomeGenAquaRiver extends BiomeGenBase {
         spawnableWaterCreatureList.add(new SpawnListEntry(EntitySquid.class, 10, 1, 4));
         setBiomeName(name);
         setTemperatureRainfall(temperature, 0.5F);
+        setHeight(height_ShallowWaters);
+        setColor(frozen ? 10526975 : 255);
         // BiomeMixin supplies the 1.13+ colour through BiomeWaterFogColors; keep the legacy multiplier white.
         this.waterColorMultiplier = 0xFFFFFF;
         if (frozen) setEnableSnow();
@@ -34,10 +33,5 @@ public class BiomeGenAquaRiver extends BiomeGenBase {
     public void addWaterCreature(Class<? extends net.minecraft.entity.EntityLiving> type, int weight, int min,
         int max) {
         spawnableWaterCreatureList.add(new SpawnListEntry(type, weight, min, max));
-    }
-
-    @Override
-    public void decorate(World world, Random random, int x, int z) {
-        // River vegetation and structures belong to AquaWorldGenerator / RWG, not the base biome decorator.
     }
 }

@@ -13,8 +13,8 @@
 		"logoFile": "",
 		"screenshots": [],
 		"parent": "",
-		"requiredMods": ["gtnhlib", "hodgepodge", "angelica", "lwjgl3ify", "mbui", "worldclimatecontroller"],
-		"dependencies": ["NotEnoughItems", "etfuturum", "appliedenergistics2", "GalacticraftCore", "Hats", "Morph"],
+		"requiredMods": ["mbui", "unimixins"],
+		"dependencies": ["etfuturum", "appliedenergistics2", "Hats", "Morph"],
 		"dependants": [],
 		"useDependencyInformation": false
 	}]

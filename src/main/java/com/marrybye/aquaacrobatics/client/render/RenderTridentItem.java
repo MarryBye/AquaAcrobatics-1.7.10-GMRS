@@ -1,7 +1,5 @@
 package com.marrybye.aquaacrobatics.client.render;
 
-import java.lang.reflect.Field;
-
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
@@ -12,9 +10,11 @@ import net.minecraft.util.Timer;
 import net.minecraftforge.client.IItemRenderer;
 
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 
 import com.marrybye.aquaacrobatics.client.model.ModelTrident;
 import com.marrybye.aquaacrobatics.common.entity.EntityDrowned;
+import com.marrybye.aquaacrobatics.mixins.early.minecraft.accessor.MinecraftAccessor;
 
 /**
  * Exact port of Minecraft 26.4 trident held rendering: {@code FirstPersonHandsAndItemsRenderer} (case {@code TRIDENT}),
@@ -25,29 +25,11 @@ public class RenderTridentItem implements IItemRenderer {
 
     private static final ResourceLocation TEXTURE = new ResourceLocation(
         "aquaacrobatics:textures/entity/trident/trident.png");
-    private static final Field MC_TIMER_FIELD = resolveTimerField();
     private final ModelTrident model = new ModelTrident();
 
-    private static Field resolveTimerField() {
-        for (String name : new String[] { "timer", "field_71428_T" }) {
-            try {
-                Field f = Minecraft.class.getDeclaredField(name);
-                f.setAccessible(true);
-                return f;
-            } catch (NoSuchFieldException ignored) {}
-        }
-        return null;
-    }
-
     private static float getPartialTicks() {
-        if (MC_TIMER_FIELD == null) return 0.0F;
-        try {
-            Object t = MC_TIMER_FIELD.get(Minecraft.getMinecraft());
-            if (t instanceof Timer) {
-                return ((Timer) t).renderPartialTicks;
-            }
-        } catch (IllegalAccessException ignored) {}
-        return 0.0F;
+        Timer timer = ((MinecraftAccessor) (Object) Minecraft.getMinecraft()).aqua$getTimer();
+        return timer != null ? timer.renderPartialTicks : 0.0F;
     }
 
     @Override
@@ -75,7 +57,9 @@ public class RenderTridentItem implements IItemRenderer {
         Minecraft.getMinecraft()
             .getTextureManager()
             .bindTexture(TEXTURE);
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT);
         GL11.glPushMatrix();
+        GL11.glEnable(GL12.GL_RESCALE_NORMAL);
         GL11.glEnable(GL11.GL_ALPHA_TEST);
         GL11.glAlphaFunc(GL11.GL_GREATER, 0.1F);
         GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
@@ -122,6 +106,7 @@ public class RenderTridentItem implements IItemRenderer {
             // rotation [0, -90, 25], translation [-3, 17, 1], scale [1, 1, 1] + translate(-0.5) + scale(1, -1, -1).
             applyItemTransform(-3.0F, 17.0F, 1.0F, 0.0F, -90.0F, 25.0F, 1.0F);
             model.render(null, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0625F);
+            TridentGlint.render(model, item);
         } else if (type == ItemRenderType.EQUIPPED) {
             // Cancel ForgeHooksClient's EQUIPPED_BLOCK translate(-0.5, -0.5, -0.5).
             GL11.glTranslatef(0.5F, 0.5F, 0.5F);
@@ -150,12 +135,15 @@ public class RenderTridentItem implements IItemRenderer {
                 applyItemTransform(11.0F, 17.0F, -2.0F, 0.0F, 60.0F, 0.0F, 1.0F);
             }
             model.render(null, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0625F);
+            TridentGlint.render(model, item);
         } else if (type == ItemRenderType.ENTITY) {
             // Exact 26.4 trident_in_hand.json ground: translation [4, 4, 2], scale [0.25, 0.25, 0.25].
             applyItemTransform(4.0F, 4.0F, 2.0F, 0.0F, 0.0F, 0.0F, 0.25F);
             model.render(null, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0625F);
+            TridentGlint.render(model, item);
         }
         GL11.glPopMatrix();
+        GL11.glPopAttrib();
     }
 
     /**

@@ -93,16 +93,35 @@ public class ModelGuardian extends ModelBase {
         head.render(scale);
     }
 
+    /** Renders the static translucent Elder Guardian curse ghost without needing a live entity for look tracking. */
+    public void renderGhost(float ageInTicks, float scale) {
+        head.rotateAngleY = 0.0F;
+        head.rotateAngleX = 0.0F;
+        eye.rotationPointX = 0.0F;
+        eye.rotationPointY = 0.0F;
+        for (int i = 0; i < spikes.length; i++) {
+            float offset = 1.0F + MathHelper.cos(ageInTicks * 1.5F + i) * 0.01F;
+            spikes[i].rotationPointX = SPIKE_X[i] * offset;
+            spikes[i].rotationPointY = 16.0F + SPIKE_Y[i] * offset;
+            spikes[i].rotationPointZ = SPIKE_Z[i] * offset;
+        }
+        float tailAnim = ageInTicks * 0.125F;
+        tail0.rotateAngleY = MathHelper.sin(tailAnim) * (float) Math.PI * 0.05F;
+        tail1.rotateAngleY = MathHelper.sin(tailAnim) * (float) Math.PI * 0.1F;
+        tail2.rotateAngleY = MathHelper.sin(tailAnim) * (float) Math.PI * 0.15F;
+        head.render(scale);
+    }
+
     @Override
     public void setRotationAngles(float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw,
         float headPitch, float scale, Entity entity) {
         head.rotateAngleY = netHeadYaw * ((float) Math.PI / 180.0F);
         head.rotateAngleX = headPitch * ((float) Math.PI / 180.0F);
 
-        float partialTicks = ageInTicks - (float) entity.ticksExisted;
         float spikesAnim = 1.0F;
         float tailAnim = ageInTicks * 0.125F;
         if (entity instanceof EntityGuardian guardian) {
+            float partialTicks = ageInTicks - (float) guardian.ticksExisted;
             spikesAnim = guardian.getSpikesAnimation(partialTicks);
             tailAnim = guardian.getTailAnimation(partialTicks);
 
@@ -125,6 +144,9 @@ public class ModelGuardian extends ModelBase {
                 eye.rotationPointX = 0.0F;
                 eye.rotationPointY = 0.0F;
             }
+        } else {
+            eye.rotationPointX = 0.0F;
+            eye.rotationPointY = 0.0F;
         }
 
         float withdrawal = (1.0F - spikesAnim) * 0.55F;

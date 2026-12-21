@@ -75,7 +75,7 @@ public class RenderConduit extends TileEntitySpecialRenderer {
             GL11.glPopMatrix();
 
             // 2. Outer + inner animated wind rings (22 frames of 64x32 stacked in 64x704 strip).
-            int frame = (conduit.ticks / 2) % WIND_FRAMES;
+            int frame = (conduit.ticks / 3) % WIND_FRAMES;
             ResourceLocation windTex = conduit.animationPhase == 1 ? VERTICAL_WIND : WIND;
             bindTexture(windTex);
 
@@ -119,7 +119,7 @@ public class RenderConduit extends TileEntitySpecialRenderer {
             GL11.glRotatef(RenderManager.instance.playerViewX, 1.0F, 0.0F, 0.0F);
             float eyeScale = 0.5F * 1.3333334F;
             GL11.glScalef(eyeScale, -eyeScale, eyeScale);
-            bindTexture(conduit.ticks % 80 < 60 ? OPEN_EYE : CLOSED_EYE);
+            bindTexture(conduit.isHunting() ? OPEN_EYE : CLOSED_EYE);
             model.renderEye(0.0625F);
             GL11.glPopMatrix();
 

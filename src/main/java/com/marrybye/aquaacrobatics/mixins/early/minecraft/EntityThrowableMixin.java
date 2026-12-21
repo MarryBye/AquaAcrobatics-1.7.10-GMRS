@@ -6,8 +6,8 @@ import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 
-import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -22,8 +22,10 @@ public abstract class EntityThrowableMixin extends Entity {
         super(worldIn);
     }
 
+    @Unique
     private final boolean aqua$isNewProjectile = aqua$checkEntityEligibleForProjectile();
 
+    @Unique
     private boolean aqua$checkEntityEligibleForProjectile() {
         return ConfigHandler.MovementConfig.newProjectileBehavior && getClass().getName()
             .startsWith("net.minecraft.");
@@ -34,7 +36,7 @@ public abstract class EntityThrowableMixin extends Entity {
         at = @At(
             value = "INVOKE",
             target = "net/minecraft/world/World.rayTraceBlocks(Lnet/minecraft/util/Vec3;Lnet/minecraft/util/Vec3;)Lnet/minecraft/util/MovingObjectPosition;"))
-    private MovingObjectPosition rayTraceThroughLiquid(World world, Vec3 start, Vec3 end) {
+    private MovingObjectPosition aqua$rayTraceThroughLiquid(World world, Vec3 start, Vec3 end) {
         if (aqua$isNewProjectile
             || (Object) this instanceof com.marrybye.aquaacrobatics.common.entity.EntityThrownTrident) {
             return world.func_147447_a(start, end, false, true, false);
@@ -44,11 +46,10 @@ public abstract class EntityThrowableMixin extends Entity {
     @Inject(
         method = "onUpdate",
         at = @At(
-            value = "FIELD",
-            target = "Lnet/minecraft/entity/projectile/EntityThrowable;posX:D",
-            opcode = Opcodes.PUTFIELD,
-            ordinal = 0))
-    private void doCheckBlockCollision(CallbackInfo ci) {
+            value = "INVOKE",
+            target = "Lnet/minecraft/entity/projectile/EntityThrowable;setPosition(DDD)V",
+            shift = At.Shift.AFTER))
+    private void aqua$doCheckBlockCollision(CallbackInfo ci) {
         if (aqua$isNewProjectile) this.func_145775_I();
     }
 }

@@ -55,14 +55,45 @@ public abstract class ItemBucketMixin {
         if (block.getMaterial() == Material.water || !FluidlogManager.isFluidloggable(block)) return;
 
         if (filling) {
+            if (!player.canPlayerEdit(x, y, z, hit.sideHit, stack)) return;
+            if (world.provider.isHellWorld) {
+                world.playSoundEffect(
+                    x + 0.5F,
+                    y + 0.5F,
+                    z + 0.5F,
+                    "random.fizz",
+                    0.5F,
+                    2.6F + (world.rand.nextFloat() - world.rand.nextFloat()) * 0.8F);
+                for (int i = 0; i < 8; i++) {
+                    world.spawnParticle(
+                        "largesmoke",
+                        x + Math.random(),
+                        y + Math.random(),
+                        z + Math.random(),
+                        0.0D,
+                        0.0D,
+                        0.0D);
+                }
+                if (player.capabilities.isCreativeMode) {
+                    cir.setReturnValue(stack);
+                    return;
+                }
+                if (--stack.stackSize <= 0) {
+                    cir.setReturnValue(new ItemStack(Items.bucket));
+                } else {
+                    if (!player.inventory.addItemStackToInventory(new ItemStack(Items.bucket))) {
+                        player.dropPlayerItemWithRandomChoice(new ItemStack(Items.bucket), false);
+                    }
+                    cir.setReturnValue(stack);
+                }
+                return;
+            }
             int level = FluidlogManager.getWaterLevel(world, x, y, z);
             // A source stays a source, exactly like pouring a bucket onto a source water block.
             if (level == 0) {
                 cir.setReturnValue(stack);
                 return;
             }
-
-            if (!player.canPlayerEdit(x, y, z, hit.sideHit, stack)) return;
 
             // Flowing water inside a waterloggable block is topped up to a source, so a bucket can finish a cell that
             // only received a thin layer of flow.
@@ -87,10 +118,9 @@ public abstract class ItemBucketMixin {
             return;
         }
 
-        if (!FluidlogManager.isWaterlogged(world, x, y, z)) {
-            cir.setReturnValue(stack);
-            return;
-        }
+        int level = FluidlogManager.getWaterLevel(world, x, y, z);
+        // Only a source can be scooped up; leave dry or flowing cells to vanilla.
+        if (level != 0) return;
 
         if (!player.canPlayerEdit(x, y, z, hit.sideHit, stack)) return;
 

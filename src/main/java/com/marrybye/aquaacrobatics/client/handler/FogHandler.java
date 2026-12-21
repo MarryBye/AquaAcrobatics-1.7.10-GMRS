@@ -51,7 +51,6 @@ public class FogHandler {
                 .getName());
     }
 
-    // @SubscribeEvent
     @SubscribeEvent
     public void onRenderFogDensity(EntityViewRenderEvent.FogDensity event) {
         Entity eventEntity = event.entity;
@@ -59,14 +58,14 @@ public class FogHandler {
             && ((EntityLivingBase) eventEntity).isPotionActive(Potion.blindness)) return;
         if (event.block.getMaterial() == Material.water && !shouldSkipFogOverride(eventEntity.worldObj)) {
             GL11.glFogi(GL11.GL_FOG_MODE, GL11.GL_EXP2);
-            // GlStateManager.setFog(GlStateManager.FogMode.EXP2);
             float density = 0.05f;
             if (eventEntity instanceof EntityPlayer) {
                 EntityPlayer playerEntity = (EntityPlayer) eventEntity;
                 float waterVision = ((IPlayerResizeable) playerEntity).getWaterVision();
                 density -= waterVision * waterVision * 0.03F;
-                BiomeGenBase biome = playerEntity.worldObj
-                    .getBiomeGenForCoords((int) playerEntity.posX, (int) playerEntity.posZ);
+                BiomeGenBase biome = playerEntity.worldObj.getBiomeGenForCoords(
+                    MathHelper.floor_double(playerEntity.posX),
+                    MathHelper.floor_double(playerEntity.posZ));
                 if (BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SWAMP)) {
                     density += 0.005F;
                 }
@@ -87,7 +86,9 @@ public class FogHandler {
             EntityPlayer playerEntity = (EntityPlayer) event.entity;
             long i = System.nanoTime() / 1000000L;
             int j = BiomeWaterFogColors.getWaterFogColorForBiome(
-                playerEntity.worldObj.getBiomeGenForCoords((int) playerEntity.posX, (int) playerEntity.posZ));
+                playerEntity.worldObj.getBiomeGenForCoords(
+                    MathHelper.floor_double(playerEntity.posX),
+                    MathHelper.floor_double(playerEntity.posZ)));
             if (fogAdjustTime < 0L) {
                 targetFogColor = j;
                 prevFogColor = j;
@@ -113,7 +114,10 @@ public class FogHandler {
                 fogAdjustTime = i;
             }
             float f6 = ((IPlayerResizeable) playerEntity).getWaterVision();
-            float f9 = Math.min(1.0F / fogRed, Math.min(1.0F / fogGreen, 1.0F / fogBlue));
+            float safeRed = Math.max(1.0E-4F, fogRed);
+            float safeGreen = Math.max(1.0E-4F, fogGreen);
+            float safeBlue = Math.max(1.0E-4F, fogBlue);
+            float f9 = Math.min(1.0F / safeRed, Math.min(1.0F / safeGreen, 1.0F / safeBlue));
             fogRed = fogRed * (1.0F - f6) + fogRed * f9 * f6;
             fogGreen = fogGreen * (1.0F - f6) + fogGreen * f9 * f6;
             fogBlue = fogBlue * (1.0F - f6) + fogBlue * f9 * f6;
@@ -123,7 +127,7 @@ public class FogHandler {
                 int potionDuration = playerEntity.getActivePotionEffect(Potion.blindness)
                     .getDuration();
                 if (potionDuration < 20) {
-                    blindnessFactor *= (1.0F - (float) i / 20.0F);
+                    blindnessFactor *= (1.0F - (float) potionDuration / 20.0F);
                 } else {
                     blindnessFactor = 0.0D;
                 }
@@ -143,13 +147,14 @@ public class FogHandler {
             event.red = (fogRed);
             event.green = (fogGreen);
             event.blue = (fogBlue);
-        } else if ((blockInside == Blocks.lava || blockInside == Blocks.flowing_lava)) {
-            event.red = (0.6f);
-            event.green = (0.1f);
-            event.blue = (0.0f);
-            fogAdjustTime = -1L;
-        } else {
-            fogAdjustTime = -1L;
-        }
+        } else if ((blockInside == Blocks.lava || blockInside == Blocks.flowing_lava)
+            && !shouldSkipFogOverride(event.entity.worldObj)) {
+                event.red = (0.6f);
+                event.green = (0.1f);
+                event.blue = (0.0f);
+                fogAdjustTime = -1L;
+            } else {
+                fogAdjustTime = -1L;
+            }
     }
 }

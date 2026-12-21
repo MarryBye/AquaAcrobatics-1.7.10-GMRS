@@ -1,8 +1,9 @@
 package com.marrybye.aquaacrobatics.biome;
 
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.biome.BiomeGenBase;
 
 import com.marrybye.aquaacrobatics.AquaAcrobatics;
@@ -15,10 +16,10 @@ public abstract class BiomeWaterFogColors {
 
     private static final int DEFAULT_WATER_COLOR_112 = 16777215;
     private static final int PERCEIVED_WATER_COLOR_112 = 0x2b3bf4;
-    private static final HashMap<ResourceLocation, Integer> fogColorMap = new HashMap<>();
-    private static final HashMap<ResourceLocation, Integer> baseColorMap = new HashMap<>();
-    private static final HashMap<String, Integer> fogByName = new HashMap<>();
-    private static final HashMap<String, Integer> baseByName = new HashMap<>();
+    private static final ConcurrentHashMap<ResourceLocation, Integer> fogColorMap = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<ResourceLocation, Integer> baseColorMap = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Integer> fogByName = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Integer> baseByName = new ConcurrentHashMap<>();
     // spotless:off
     private static final String[] DEFAULT_COLORS = {
         "minecraft:ocean,0x3F76E4,0x050533",
@@ -30,15 +31,18 @@ public abstract class BiomeWaterFogColors {
         "minecraft:cold_ocean,0x3D57D6,0x051033",
         "minecraft:deep_cold_ocean,0x3D57D6,0x051033",
         "minecraft:frozen_ocean,0x3938C9,0x040A2A",
+        "minecraft:frozenocean,0x3938C9,0x040A2A",
         "minecraft:deep_frozen_ocean,0x3938C9,0x040A2A",
-        "minecraft:mutated_swampland,6388580,2302743",
+        "minecraft:swampland_m,6388580,2302743",
         "minecraft:swampland,6388580,2302743",
         "minecraft:river,0x3F76E4,0x050533",
         "minecraft:frozen_river,3750089,",
+        "minecraft:frozenriver,3750089,",
         "minecraft:cold_beach,4020182,",
-        "minecraft:taiga_cold,4020182,",
-        "minecraft:taiga_cold_hills,4020182,",
-        "minecraft:mutated_taiga_cold,4020182,",
+        "minecraft:cold_taiga,4020182,",
+        "minecraft:cold_taiga_hills,4020182,",
+        "minecraft:cold_taiga_m,4020182,",
+        "minecraft:mangrove_swamp,0x3A7A6A,0x4D7A60",
         "integrateddynamics:biome_meneglin,,5613789",
         "biomesoplenty:bayou,0x62AF84,0x0C211C",
         "biomesoplenty:dead_swamp,0x354762,0x040511",
@@ -107,22 +111,34 @@ public abstract class BiomeWaterFogColors {
                     + "'. Should be modname:biome,color,fogcolor (color and fogcolor may be empty)");
             return;
         }
-        ResourceLocation location = new ResourceLocation(fields[0]);
+        ResourceLocation location = new ResourceLocation(fields[0].trim());
         String path = location.getResourcePath();
-        try {
-            int mainColor = Integer.decode(fields[1]);
-            baseColorMap.put(location, mainColor);
-            baseByName.put(path, mainColor);
-        } catch (NumberFormatException e) {
-            if (!baseColorMap.containsKey(location)) baseColorMap.put(location, DEFAULT_WATER_COLOR);
+        int mainColor;
+        if (fields[1].trim()
+            .isEmpty()) {
+            mainColor = DEFAULT_WATER_COLOR;
+        } else {
+            try {
+                mainColor = Integer.decode(fields[1].trim());
+            } catch (NumberFormatException e) {
+                mainColor = DEFAULT_WATER_COLOR;
+            }
         }
-        try {
-            int fogColor = Integer.decode(fields[2]);
-            fogColorMap.put(location, fogColor);
-            fogByName.put(path, fogColor);
-        } catch (NumberFormatException e) {
-            if (!fogColorMap.containsKey(location)) fogColorMap.put(location, DEFAULT_WATER_FOG_COLOR);
+        baseColorMap.put(location, mainColor);
+        baseByName.put(path, mainColor);
+        int fogColor;
+        if (fields[2].trim()
+            .isEmpty()) {
+            fogColor = DEFAULT_WATER_FOG_COLOR;
+        } else {
+            try {
+                fogColor = Integer.decode(fields[2].trim());
+            } catch (NumberFormatException e) {
+                fogColor = DEFAULT_WATER_FOG_COLOR;
+            }
         }
+        fogColorMap.put(location, fogColor);
+        fogByName.put(path, fogColor);
     }
 
     public static void recomputeColors() {
@@ -134,7 +150,7 @@ public abstract class BiomeWaterFogColors {
             processStringColor(colorEntry);
         }
         for (String colorEntry : ConfigHandler.MiscellaneousConfig.customBiomeWaterColors) {
-            processStringColor(colorEntry);
+            if (colorEntry != null) processStringColor(colorEntry);
         }
     }
 
@@ -143,6 +159,34 @@ public abstract class BiomeWaterFogColors {
             : biome.biomeName.toLowerCase(java.util.Locale.ROOT)
                 .replace(' ', '_');
         return new ResourceLocation("minecraft", name);
+    }
+
+    /**
+     * Smooth 6x6 lerp around a block position using a 5x5 biome neighbourhood, on top of the vanilla 3x3 liquid
+     * colour average. Only used by the modern water palette.
+     */
+    public static int getBlendedWaterColor(IBlockAccess access, int x, int y, int z) {
+        if (access == null) return DEFAULT_WATER_COLOR;
+        long red = 0L;
+        long green = 0L;
+        long blue = 0L;
+        int count = 0;
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                BiomeGenBase biome = access.getBiomeGenForCoords(x + dx, z + dz);
+                if (biome == null) continue;
+                int color = biome.getWaterColorMultiplier();
+                red += (color >> 16) & 255;
+                green += (color >> 8) & 255;
+                blue += color & 255;
+                count++;
+            }
+        }
+        if (count == 0) return DEFAULT_WATER_COLOR;
+        int r = (int) (red / count) & 255;
+        int g = (int) (green / count) & 255;
+        int b = (int) (blue / count) & 255;
+        return (r << 16) | (g << 8) | b;
     }
 
     public static int getWaterFogColorForBiome(BiomeGenBase biome) {

@@ -18,8 +18,10 @@ import net.minecraft.util.MovementInput;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -40,7 +42,18 @@ import com.mojang.authlib.GameProfile;
 @Mixin(EntityPlayerSP.class)
 public abstract class EntityPlayerSPMixin extends AbstractClientPlayer implements IPlayerSPSwimming {
 
-    private static final boolean BETTER_SPRINTING_LOADED = cpw.mods.fml.common.Loader.isModLoaded("bettersprinting");
+    @Unique
+    private static Boolean aqua$betterSprintingLoaded;
+
+    @Unique
+    private static boolean aqua$isBetterSprintingLoaded() {
+        Boolean loaded = aqua$betterSprintingLoaded;
+        if (loaded == null) {
+            loaded = cpw.mods.fml.common.Loader.isModLoaded("bettersprinting");
+            aqua$betterSprintingLoaded = loaded;
+        }
+        return loaded;
+    }
 
     @Shadow
     protected Minecraft mc;
@@ -49,8 +62,10 @@ public abstract class EntityPlayerSPMixin extends AbstractClientPlayer implement
     @Shadow
     public MovementInput movementInput;
 
-    private final MovementInputStorage movementStorage = new MovementInputStorage();
-    private boolean isCrouching;
+    @Unique
+    private final MovementInputStorage aqua$movementStorage = new MovementInputStorage();
+    @Unique
+    private boolean aqua$isCrouching;
 
     public EntityPlayerSPMixin(World worldIn, GameProfile playerProfile) {
 
@@ -61,7 +76,7 @@ public abstract class EntityPlayerSPMixin extends AbstractClientPlayer implement
     public void isSneaking(CallbackInfoReturnable<Boolean> callbackInfo) {
 
         // don't check this directly every time to prevent crash with random things mod caused by loop
-        callbackInfo.setReturnValue(this.isCrouching);
+        callbackInfo.setReturnValue(this.aqua$isCrouching);
     }
 
     @Override
@@ -74,7 +89,8 @@ public abstract class EntityPlayerSPMixin extends AbstractClientPlayer implement
     @Override
     public boolean isForcedDown() {
 
-        return ((IPlayerResizeable) this).isResizingAllowed() && !this.capabilities.isFlying
+        if (this.capabilities.isFlying) return false;
+        return ((IPlayerResizeable) this).isResizingAllowed()
             ? this.isSneaking() || ((IPlayerResizeable) this).isVisuallySwimming()
             : this.isActuallySneaking();
     }
@@ -131,19 +147,20 @@ public abstract class EntityPlayerSPMixin extends AbstractClientPlayer implement
 
         if (!this.noClip) {
 
-            this.setPlayerOffsetMotion(x, z);
+            this.aqua$setPlayerOffsetMotion(x, z);
         }
 
         // return value is never used
         callbackInfo.setReturnValue(false);
     }
 
-    private void setPlayerOffsetMotion(double x, double z) {
+    @Unique
+    private void aqua$setPlayerOffsetMotion(double x, double z) {
 
         int blockX = (int) Math.floor(x);
         int blockZ = (int) Math.floor(z);
 
-        if (this.shouldBlockPushPlayer(blockX, blockZ)) {
+        if (this.aqua$shouldBlockPushPlayer(blockX, blockZ)) {
 
             double d0 = x - blockX;
             double d1 = z - blockZ;
@@ -161,7 +178,7 @@ public abstract class EntityPlayerSPMixin extends AbstractClientPlayer implement
                 int offsetX = blockX + dir.offsetX;
                 int offsetZ = blockZ + dir.offsetZ;
 
-                if (d4 < closest && !this.shouldBlockPushPlayer(offsetX, offsetZ)) {
+                if (d4 < closest && !this.aqua$shouldBlockPushPlayer(offsetX, offsetZ)) {
                     closest = d4;
                     direction = dir;
                 }
@@ -177,17 +194,19 @@ public abstract class EntityPlayerSPMixin extends AbstractClientPlayer implement
         }
     }
 
-    private boolean shouldBlockPushPlayer(int x, int z) {
+    @Unique
+    private boolean aqua$shouldBlockPushPlayer(int x, int z) {
 
         double minY = this.boundingBox.minY;
         double maxY = this.boundingBox.maxY;
         AxisAlignedBB aabb = AxisAlignedBB.getBoundingBox(x, minY, z, x + 1.0, maxY, z + 1.0);
 
         // don't use IBlockState#causesSuffocation as it works differently in newer versions
-        return !isAxisAlignedBBNotClear(this.worldObj, this, aabb.expand(-1.0E-7, -1.0E-7, -1.0E-7));
+        return !aqua$isAxisAlignedBBNotClear(this.worldObj, this, aabb.expand(-1.0E-7, -1.0E-7, -1.0E-7));
     }
 
-    private boolean shouldBlockPushPlayer(BlockPos pos) {
+    @Unique
+    private boolean aqua$shouldBlockPushPlayer(BlockPos pos) {
 
         double minY = this.boundingBox.minY;
         double maxY = this.boundingBox.maxY;
@@ -195,14 +214,16 @@ public abstract class EntityPlayerSPMixin extends AbstractClientPlayer implement
             .getBoundingBox(pos.getX(), minY, pos.getZ(), pos.getX() + 1.0, maxY, pos.getZ() + 1.0);
 
         // don't use IBlockState#causesSuffocation as it works differently in newer versions
-        return !isAxisAlignedBBNotClear(this.worldObj, this, aabb.expand(-1.0E-7, -1.0E-7, -1.0E-7));
+        return !aqua$isAxisAlignedBBNotClear(this.worldObj, this, aabb.expand(-1.0E-7, -1.0E-7, -1.0E-7));
     }
 
-    private static boolean isAxisAlignedBBNotClear(World world, @Nullable Entity entity, AxisAlignedBB aabb) {
-        return createAxisAlignedBBStream(world, entity, aabb).allMatch(Objects::isNull);
+    @Unique
+    private static boolean aqua$isAxisAlignedBBNotClear(World world, @Nullable Entity entity, AxisAlignedBB aabb) {
+        return aqua$createAxisAlignedBBStream(world, entity, aabb).allMatch(Objects::isNull);
     }
 
-    private static Stream<AxisAlignedBB> createAxisAlignedBBStream(World world, @Nullable Entity entity,
+    @Unique
+    private static Stream<AxisAlignedBB> aqua$createAxisAlignedBBStream(World world, @Nullable Entity entity,
         AxisAlignedBB aabb) {
 
         return StreamSupport.stream(new AxisAlignedBBSpliterator(world, entity, aabb), false);
@@ -223,14 +244,28 @@ public abstract class EntityPlayerSPMixin extends AbstractClientPlayer implement
     @Inject(method = "onLivingUpdate", at = @At("HEAD"))
     public void onLivingUpdatePre(CallbackInfo callbackInfo) {
 
-        this.updateSprintToggleTimer();
-        this.movementStorage.copyFrom(this.movementInput);
-        this.movementStorage.isSprinting = this.isSprinting();
-        this.movementStorage.isFlying = this.capabilities.isFlying;
-        this.movementStorage.isStartingToFly = this.isStartingToFly();
+        // Aqua owns the crouch eye height through Pose.CROUCHING/yOffset. Vanilla 1.7.10 also writes ySize = 0.2
+        // while sneak is held, which lowers the local player's posY a second time and shifts the crouch bounding
+        // box into the floor, breaking both pose clearance and the sneak slowdown. Keep ySize at zero.
+        this.ySize = 0.0F;
+        this.aqua$updateSprintToggleTimer();
+        this.aqua$movementStorage.copyFrom(this.movementInput);
+        this.aqua$movementStorage.isSprinting = this.isSprinting();
+        this.aqua$movementStorage.isFlying = this.capabilities.isFlying;
     }
 
-    private void updateSprintToggleTimer() {
+    @Redirect(
+        method = "onLivingUpdate",
+        at = @At(
+            value = "FIELD",
+            target = "Lnet/minecraft/client/entity/EntityPlayerSP;ySize:F",
+            opcode = Opcodes.PUTFIELD))
+    private void aqua$suppressVanillaSneakYSize(EntityPlayerSP player, float value) {
+        // Pose.CROUCHING already carries the modern eye height; do not let vanilla apply its own ySize offset.
+    }
+
+    @Unique
+    private void aqua$updateSprintToggleTimer() {
 
         // added in 1.13+, so do this for the actual field
         if (this.movementInput.sneak) {
@@ -238,32 +273,16 @@ public abstract class EntityPlayerSPMixin extends AbstractClientPlayer implement
             this.sprintToggleTimer = 0;
         }
 
-        this.movementStorage.sprintToggleTimer = this.sprintToggleTimer;
-        if (this.movementStorage.sprintToggleTimer > 0) {
+        this.aqua$movementStorage.sprintToggleTimer = this.sprintToggleTimer;
+        if (this.aqua$movementStorage.sprintToggleTimer > 0) {
 
-            --this.movementStorage.sprintToggleTimer;
+            --this.aqua$movementStorage.sprintToggleTimer;
         }
 
         if (this.isUsingItem() && !this.isRiding()) {
 
-            this.movementStorage.sprintToggleTimer = 0;
+            this.aqua$movementStorage.sprintToggleTimer = 0;
         }
-    }
-
-    private boolean isStartingToFly() {
-
-        if (this.capabilities.allowFlying) {
-
-            if (EFRIntegration.isSpectator(this)) {
-
-                return !this.capabilities.isFlying;
-            } else if (!this.movementInput.jump && this.mc.gameSettings.keyBindJump.getIsKeyPressed()) {
-
-                return this.flyToggleTimer != 0 && !((IPlayerResizeable) this).isSwimming();
-            }
-        }
-
-        return false;
     }
 
     @Inject(
@@ -273,11 +292,15 @@ public abstract class EntityPlayerSPMixin extends AbstractClientPlayer implement
             target = "Lnet/minecraft/util/MovementInput;updatePlayerMoveState()V",
             shift = At.Shift.AFTER))
     public void onUpdateMovementInput(CallbackInfo ci) {
+        // Refresh the crouching flag from the just-sampled raw sneak key before scaling movement. The vanilla
+        // MovementInput already applied the 0.3 sneak factor when the raw key is held; using a flag from the previous
+        // tick here made the first tick of Shift undo that factor (full speed for a tick) and the release tick apply
+        // it twice.
+        this.aqua$refreshCrouching();
         boolean isCrawling = ((IPlayerResizeable) this).getPose() == Pose.SWIMMING && !this.isInWater();
 
         if (isCrawling) {
             this.movementInput.jump = false;
-            this.movementInput.sneak = false;
         }
 
         if (!this.movementInput.sneak && this.isForcedDown()) {
@@ -294,40 +317,44 @@ public abstract class EntityPlayerSPMixin extends AbstractClientPlayer implement
     @Inject(method = "onLivingUpdate", at = @At(value = "TAIL"))
     public void onLivingUpdate(CallbackInfo callbackInfo) {
 
-        this.isCrouching = this.isCrouching(!((IPlayerResizeable) this).isPoseClear(Pose.STANDING));
+        this.aqua$refreshCrouching();
         // handle sprinting behaviour DEFENSIVELY!!!
-        if (!BETTER_SPRINTING_LOADED) { // && !inWater
-            if (this.isSprinting() != this.movementStorage.isSprinting) {
-                this.setSprinting(this.movementStorage.isSprinting);
+        if (!aqua$isBetterSprintingLoaded()) { // && !inWater
+            if (this.isSprinting() != this.aqua$movementStorage.isSprinting) {
+                this.setSprinting(this.aqua$movementStorage.isSprinting);
             }
         } else {
             if (inWater) {
-                this.setSprinting(this.movementStorage.isSprinting);
+                this.setSprinting(this.aqua$movementStorage.isSprinting);
             }
         }
-        if (!BETTER_SPRINTING_LOADED) {
+        if (!aqua$isBetterSprintingLoaded()) {
             boolean isSaturated = (float) this.getFoodStats()
                 .getFoodLevel() > 6.0F || this.capabilities.allowFlying;
 
-            this.startSprinting(isSaturated);
-            this.stopSprinting(isSaturated);
+            this.aqua$startSprinting(isSaturated);
+            this.aqua$stopSprinting(isSaturated);
         } else {
             if (inWater) {
                 boolean isSaturated = (float) this.getFoodStats()
                     .getFoodLevel() > 6.0F || this.capabilities.allowFlying;
 
-                this.startSprinting(isSaturated);
-                this.stopSprinting(isSaturated);
+                this.aqua$startSprinting(isSaturated);
+                this.aqua$stopSprinting(isSaturated);
             }
         }
         // handle misc movement
-        // this.handleElytraTakeoff();
-        this.handleWaterSneaking();
-        this.slowDownSneakFlying();
+        this.aqua$handleWaterSneaking();
     }
 
-    private boolean isCrouching(boolean cantStand) {
-        if ((!this.movementStorage.isFlying || !cantStand) && EFRIntegration.getTicksElytraFlying(this) <= 4) {
+    @Unique
+    private void aqua$refreshCrouching() {
+        this.aqua$isCrouching = this.aqua$isCrouching(!((IPlayerResizeable) this).isPoseClear(Pose.STANDING));
+    }
+
+    @Unique
+    private boolean aqua$isCrouching(boolean cantStand) {
+        if ((!this.aqua$movementStorage.isFlying || !cantStand) && EFRIntegration.getTicksElytraFlying(this) <= 4) {
             if (!((IPlayerResizeable) this).isSwimming() && (this.onGround || !this.isInWater())) {
 
                 if (!this.isOnLadder() && (((IPlayerResizeable) this).isPoseClear(Pose.CROUCHING) || this.noClip)) {
@@ -341,20 +368,23 @@ public abstract class EntityPlayerSPMixin extends AbstractClientPlayer implement
         return false;
     }
 
-    private void startSprinting(boolean isSaturated) {
+    @Unique
+    private void aqua$startSprinting(boolean isSaturated) {
 
-        boolean wasSneaking = this.movementStorage.sneak;
+        boolean wasSneaking = this.aqua$movementStorage.sneak;
         boolean wasSwimming = this
-            .isUsingSwimmingAnimation(this.movementStorage.moveForward, this.movementStorage.moveStrafe);
-        boolean isSprintingEnvironment = this.onGround || this.canSwim() || this.movementStorage.isFlying;
+            .isUsingSwimmingAnimation(this.aqua$movementStorage.moveForward, this.aqua$movementStorage.moveStrafe);
+        boolean isSprintingEnvironment = this.onGround || this.canSwim() || this.aqua$movementStorage.isFlying;
         if (isSprintingEnvironment && !wasSneaking
             && !wasSwimming
             && this.isUsingSwimmingAnimation()
             && !this.isSprinting()
+            && !this.isUsingItem()
             && isSaturated
             && !this.isPotionActive(Potion.blindness)) {
 
-            if (this.movementStorage.sprintToggleTimer <= 0 && !this.mc.gameSettings.keyBindSprint.getIsKeyPressed()) {
+            if (this.aqua$movementStorage.sprintToggleTimer <= 0
+                && !this.mc.gameSettings.keyBindSprint.getIsKeyPressed()) {
 
                 this.sprintToggleTimer = ConfigHandler.MovementConfig.noDoubleTapSprinting ? 0 : 7;
             } else {
@@ -365,6 +395,7 @@ public abstract class EntityPlayerSPMixin extends AbstractClientPlayer implement
 
         if (!this.isSprinting() && (!this.isInWater() || this.canSwim())
             && this.isUsingSwimmingAnimation()
+            && !this.isUsingItem()
             && isSaturated
             && !this.isPotionActive(Potion.blindness)
             && this.mc.gameSettings.keyBindSprint.getIsKeyPressed()) {
@@ -373,75 +404,45 @@ public abstract class EntityPlayerSPMixin extends AbstractClientPlayer implement
         }
     }
 
-    private void stopSprinting(boolean isSaturated) {
-
+    @Unique
+    private void aqua$stopSprinting(boolean isSaturated) {
         if (this.isSprinting()) {
-
-            boolean isNotMoving = !this.isMovingForward(this.movementInput.moveForward, this.movementInput.moveStrafe)
-                || !isSaturated;
+            boolean sidewaysSprinting = ConfigHandler.MovementConfig.sidewaysSprinting
+                && Math.abs(this.movementInput.moveStrafe) >= 0.8F;
+            boolean moving = this.isMovingForward(this.movementInput.moveForward, this.movementInput.moveStrafe)
+                || sidewaysSprinting;
+            boolean isNotMoving = !moving || !isSaturated;
+            boolean movingFastOnGround = this.movementInput.moveForward >= 0.8F || sidewaysSprinting;
+            boolean shouldStop = isNotMoving || this.isCollidedHorizontally
+                || this.isUsingItem()
+                || this.isRiding()
+                || this.isPotionActive(Potion.blindness)
+                || (this.onGround && (!movingFastOnGround || this.movementInput.sneak));
             // don't stop sprint flying when breaching water surface
-            boolean hasCollided = isNotMoving || this.isInWater() && !this.canSwim() && !this.movementStorage.isFlying;
+            boolean hasCollided = shouldStop
+                || this.isInWater() && !this.canSwim() && !this.aqua$movementStorage.isFlying;
             if (((IPlayerResizeable) this).isSwimming()) {
-
                 if (!this.movementInput.sneak && isNotMoving || !this.isInWater()) {
-
                     this.setSprinting(false);
                 }
             } else if (hasCollided) {
-
                 this.setSprinting(false);
             }
         }
     }
 
-    @Override
-    public boolean canPerformElytraTakeoff() {
-        return (ConfigHandler.MovementConfig.easyElytraTakeoff && this.movementInput.jump
-            && !this.movementStorage.isStartingToFly
-            && !this.movementStorage.jump
-            && this.motionY >= 0.0
-            && !this.capabilities.isFlying
-            && !this.isRiding()
-            && !this.isOnLadder());
-    }
-
-    // private void handleElytraTakeoff() {
-    // // 1.15 change for easier elytra takeoff
-    // if (canPerformElytraTakeoff() && IntegrationManager.isEFREnabled()) {
-    //
-    // ItemStack itemstack = this.getEquipmentInSlot(3);
-    // if (itemstack != null && itemstack.getItem() instanceof ItemArmorElytra) {
-    // this.connection.sendPacket(new C0BPacketEntityAction(this, C0BPacketEntityAction.Action.START_FALL_FLYING));
-    // } else {
-    // IntegrationManager.elytraOpenHooks.forEach(hook -> hook.openElytra((EntityPlayerSP) (Object) this));
-    // }
-    // }
-    // }
-
-    private void handleWaterSneaking() {
+    @Unique
+    private void aqua$handleWaterSneaking() {
 
         // needs to be handled on the client since the server doesn't receive actual sneak state while in water
         if (this.isInWater() && this.movementInput.sneak && !this.capabilities.isFlying) {
 
-            this.handleSneakWater();
+            this.aqua$handleSneakWater();
         }
     }
 
-    private void slowDownSneakFlying() {
-
-        if (this.capabilities.isFlying) {
-
-            if (this.movementInput.sneak) {
-
-                // normally used to counter sneaking slowdown when flying, but sneaking is no longer activated while
-                // flying now
-                this.movementInput.moveStrafe = (float) ((double) this.movementInput.moveStrafe * 0.3);
-                this.movementInput.moveForward = (float) ((double) this.movementInput.moveForward * 0.3);
-            }
-        }
-    }
-
-    protected void handleSneakWater() {
+    @Unique
+    protected void aqua$handleSneakWater() {
 
         this.motionY -= 0.03999999910593033 * this.getEntityAttribute(movementSpeed)
             .getAttributeValue();

@@ -17,6 +17,7 @@ import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.marrybye.aquaacrobatics.common.fluid.FluidlogManager;
 import com.marrybye.aquaacrobatics.common.util.WaterHelper;
 
 import cpw.mods.fml.relauncher.Side;
@@ -38,12 +39,13 @@ public class BlockCoralPlant extends Block implements IWaterCellBlock {
     private IIcon[] icons;
 
     public BlockCoralPlant() {
-        super(Material.water);
+        // Rock + FluidlogManager waterlogging: underwater coral cells are fluid-logged and render their water
+        // volume, while dry coral placed on land has no phantom water cube and dies after the scheduled 60-100 ticks.
+        super(Material.rock);
         setHardness(0.0F);
         setStepSound(soundTypeGrass);
         // Matches Minecraft 26.4 BaseCoralPlantBlock.SHAPE = Block.column(12.0, 0.0, 15.0).
         setBlockBounds(2.0F / 16.0F, 0.0F, 2.0F / 16.0F, 14.0F / 16.0F, 15.0F / 16.0F, 14.0F / 16.0F);
-        setTickRandomly(true);
     }
 
     @Override
@@ -64,6 +66,12 @@ public class BlockCoralPlant extends Block implements IWaterCellBlock {
     @Override
     public int getRenderBlockPass() {
         return 1;
+    }
+
+    @Override
+    public boolean canRenderInPass(int pass) {
+        // Cutout coral geometry renders in pass 0; the surrounding water volume renders in pass 1.
+        return pass == 0 || pass == 1;
     }
 
     @Override
@@ -90,24 +98,35 @@ public class BlockCoralPlant extends Block implements IWaterCellBlock {
     @Override
     public void onNeighborBlockChange(World world, int x, int y, int z, Block neighbour) {
         if (!canBlockStay(world, x, y, z)) {
-            Block replacement = WaterHelper.isTouchingRealWater(world, x, y, z) ? Blocks.water : Blocks.air;
-            world.setBlock(x, y, z, replacement, 0, 2);
+            if (!world.isRemote) {
+                Block replacement = replacementBlock(world, x, y, z);
+                world.setBlock(x, y, z, replacement, 0, 2);
+            }
             return;
         }
         tryScheduleDieTick(world, x, y, z);
     }
 
+    /** True while the coral cell contains water (fluid-log state or a real water neighbour). */
+    private static boolean hasCoralWater(World world, int x, int y, int z) {
+        return FluidlogManager.isWaterlogged(world, x, y, z) || WaterHelper.isTouchingRealWater(world, x, y, z);
+    }
+
+    private static Block replacementBlock(World world, int x, int y, int z) {
+        return FluidlogManager.getWaterLevel(world, x, y, z) >= 0 ? Blocks.water : Blocks.air;
+    }
+
     protected void tryScheduleDieTick(World world, int x, int y, int z) {
         if (world.isRemote) return;
         int meta = world.getBlockMetadata(x, y, z) & 15;
-        if (meta < COLOURS && !WaterHelper.isTouchingRealWater(world, x, y, z)) {
+        if (meta < COLOURS && !hasCoralWater(world, x, y, z)) {
             world.scheduleBlockUpdate(x, y, z, this, 60 + world.rand.nextInt(40));
         }
     }
 
     @Override
     public boolean removedByPlayer(World world, EntityPlayer player, int x, int y, int z, boolean willHarvest) {
-        Block replacement = WaterHelper.isTouchingRealWater(world, x, y, z) ? Blocks.water : Blocks.air;
+        Block replacement = replacementBlock(world, x, y, z);
         return world.setBlock(x, y, z, replacement, 0, 3);
     }
 
@@ -115,7 +134,7 @@ public class BlockCoralPlant extends Block implements IWaterCellBlock {
     public void updateTick(World world, int x, int y, int z, Random random) {
         if (world.isRemote) return;
         int meta = world.getBlockMetadata(x, y, z) & 15;
-        if (meta < COLOURS && !WaterHelper.isTouchingRealWater(world, x, y, z)) {
+        if (meta < COLOURS && !hasCoralWater(world, x, y, z)) {
             world.setBlockMetadataWithNotify(x, y, z, meta + COLOURS, 2);
         }
     }

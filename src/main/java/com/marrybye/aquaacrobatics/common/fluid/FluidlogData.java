@@ -51,8 +51,11 @@ public class FluidlogData extends WorldSavedData {
         byte value = (byte) (level & 0xFF);
         Byte previous = levels.put(key, value);
         long cKey = chunkKey(x(key) >> 4, z(key) >> 4);
-        byChunk.computeIfAbsent(cKey, k -> new ConcurrentHashMap<>())
-            .put(key, value);
+        byChunk.compute(cKey, (ignored, chunk) -> {
+            if (chunk == null) chunk = new ConcurrentHashMap<>();
+            chunk.put(key, value);
+            return chunk;
+        });
         if (previous == null || previous.byteValue() != value) {
             markDirty();
             return true;
@@ -63,11 +66,10 @@ public class FluidlogData extends WorldSavedData {
     public boolean remove(long key) {
         if (levels.remove(key) != null) {
             long cKey = chunkKey(x(key) >> 4, z(key) >> 4);
-            Map<Long, Byte> chunk = byChunk.get(cKey);
-            if (chunk != null) {
+            byChunk.computeIfPresent(cKey, (ignored, chunk) -> {
                 chunk.remove(key);
-                if (chunk.isEmpty()) byChunk.remove(cKey);
-            }
+                return chunk.isEmpty() ? null : chunk;
+            });
             markDirty();
             return true;
         }

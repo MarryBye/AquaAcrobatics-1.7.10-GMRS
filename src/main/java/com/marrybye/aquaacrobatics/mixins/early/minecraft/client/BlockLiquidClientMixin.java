@@ -5,10 +5,12 @@ import net.minecraft.block.material.Material;
 import net.minecraft.world.IBlockAccess;
 
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.marrybye.aquaacrobatics.biome.BiomeWaterFogColors;
 import com.marrybye.aquaacrobatics.common.fluid.FluidlogManager;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
 
@@ -20,9 +22,19 @@ import com.marrybye.aquaacrobatics.config.ConfigHandler;
 public abstract class BlockLiquidClientMixin {
 
     /** Old water_still colour divided by the grey channel value of the new texture. */
-    private static final int LEGACY_RED = 0x3B;
-    private static final int LEGACY_GREEN = 0x77;
-    private static final int LEGACY_BLUE = 0xFF;
+    @Unique
+    private static final int aqua$LEGACY_RED = 0x3B;
+    @Unique
+    private static final int aqua$LEGACY_GREEN = 0x77;
+    @Unique
+    private static final int aqua$LEGACY_BLUE = 0xFF;
+
+    @Inject(method = "colorMultiplier", at = @At("HEAD"), cancellable = true)
+    private void aqua$blendedWaterColor(IBlockAccess world, int x, int y, int z, CallbackInfoReturnable<Integer> cir) {
+        if (!ConfigHandler.BlocksConfig.newWaterColors) return;
+        if (((BlockLiquid) (Object) this).getMaterial() != Material.water) return;
+        cir.setReturnValue(BiomeWaterFogColors.getBlendedWaterColor(world, x, y, z));
+    }
 
     @Inject(method = "colorMultiplier", at = @At("RETURN"), cancellable = true)
     private void aqua$legacyWaterTint(IBlockAccess world, int x, int y, int z, CallbackInfoReturnable<Integer> cir) {
@@ -30,9 +42,9 @@ public abstract class BlockLiquidClientMixin {
         if (((BlockLiquid) (Object) this).getMaterial() != Material.water) return;
 
         int color = cir.getReturnValue();
-        int red = (((color >> 16) & 255) * LEGACY_RED) / 255;
-        int green = (((color >> 8) & 255) * LEGACY_GREEN) / 255;
-        int blue = ((color & 255) * LEGACY_BLUE) / 255;
+        int red = (((color >> 16) & 255) * aqua$LEGACY_RED) / 255;
+        int green = (((color >> 8) & 255) * aqua$LEGACY_GREEN) / 255;
+        int blue = ((color & 255) * aqua$LEGACY_BLUE) / 255;
         cir.setReturnValue((red << 16) | (green << 8) | blue);
     }
 
@@ -56,7 +68,8 @@ public abstract class BlockLiquidClientMixin {
             cir.setReturnValue(false);
             return;
         }
-        if (material != Material.water && material != Material.air
+        if (ConfigHandler.FluidlogConfig.renderWater && material != Material.water
+            && material != Material.air
             && FluidlogManager.getWaterLevel(access, x, y, z) >= 0) {
             cir.setReturnValue(false);
         }

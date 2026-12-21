@@ -6,36 +6,43 @@ import net.minecraft.util.ChatComponentTranslation;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.world.WorldEvent;
 
+import com.marrybye.aquaacrobatics.client.AquaConfigProvider;
 import com.marrybye.aquaacrobatics.client.handler.AirMeterHandler;
+import com.marrybye.aquaacrobatics.client.handler.ElderGuardianEffectHandler;
 import com.marrybye.aquaacrobatics.client.handler.FogHandler;
 import com.marrybye.aquaacrobatics.common.fluid.FluidlogManager;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
 import com.marrybye.aquaacrobatics.entity.player.IPlayerResizeable;
 import com.marrybye.aquaacrobatics.network.NetworkHandler;
+import com.marrybye.aquaacrobatics.network.message.PacketElderGuardianEffect;
 import com.marrybye.aquaacrobatics.network.message.PacketSendKey;
+import com.marrybye.aquaacrobatics.network.message.PacketSpinAttack;
 import com.marrybye.aquaacrobatics.optifine.OptifineHelper;
 import com.marrybye.aquaacrobatics.util.Keybindings;
+import com.marrybye.mbui.api.MbUiRegistry;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
-import cpw.mods.fml.common.gameevent.InputEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
 @SuppressWarnings("unused")
 public class ClientProxy extends CommonProxy {
 
     private boolean wasCrawlKeyDown = false;
+    private boolean wasInBubbleColumn = false;
 
     @Override
     public void onPreInit(FMLPreInitializationEvent event) {
         super.onPreInit(event);
-        com.marrybye.mbui.api.MbUiRegistry.register(new com.marrybye.aquaacrobatics.client.AquaConfigProvider());
+        OptifineHelper.init();
+        MbUiRegistry.register(new AquaConfigProvider());
         registerRenderers();
         MinecraftForge.EVENT_BUS.register(new AirMeterHandler());
         MinecraftForge.EVENT_BUS.register(new FogHandler());
+        MinecraftForge.EVENT_BUS.register(new ElderGuardianEffectHandler());
         MinecraftForge.EVENT_BUS.register(this);
         FMLCommonHandler.instance()
             .bus()
@@ -44,6 +51,7 @@ public class ClientProxy extends CommonProxy {
 
     @Override
     public void onInit(FMLInitializationEvent event) {
+        super.onInit(event);
         Keybindings.register();
     }
 
@@ -98,6 +106,21 @@ public class ClientProxy extends CommonProxy {
     public void onWorldLoad(WorldEvent.Load event) {
         if (event.world != null && event.world.isRemote) {
             FluidlogManager.clearClientUpdates();
+            PacketSpinAttack.clearClient();
+            PacketElderGuardianEffect.clearClient();
+            wasCrawlKeyDown = false;
+            wasInBubbleColumn = false;
+        }
+    }
+
+    @SubscribeEvent
+    public void onWorldUnload(WorldEvent.Unload event) {
+        if (event.world != null && event.world.isRemote) {
+            FluidlogManager.clearClientUpdates();
+            PacketSpinAttack.clearClient();
+            PacketElderGuardianEffect.clearClient();
+            wasCrawlKeyDown = false;
+            wasInBubbleColumn = false;
         }
     }
 
@@ -107,40 +130,106 @@ public class ClientProxy extends CommonProxy {
 
         FluidlogManager.applyClientUpdates(Minecraft.getMinecraft().theWorld);
 
-        if (ConfigHandler.MovementConfig.enableToggleCrawling) {
+        Boolean spinActive = PacketSpinAttack.consumeClient();
+        if (spinActive != null && Minecraft.getMinecraft().thePlayer != null) {
+            IPlayerResizeable resizeable = (IPlayerResizeable) Minecraft.getMinecraft().thePlayer;
+            if (spinActive) {
+                // The local client predicted the spin on release; do not reset a running timer to the server's
+                // packet latency value.
+                if (!resizeable.isSpinAttacking()) resizeable.startSpinAttack(20);
+            } else {
+                resizeable.stopSpinAttack();
+            }
+        }
+        Boolean elderCurse = PacketElderGuardianEffect.consumeClient();
+        if (elderCurse != null) {
+            ElderGuardianEffectHandler.trigger(elderCurse);
+        }
+        ElderGuardianEffectHandler.tickClient();
+
+        if (Minecraft.getMinecraft().thePlayer != null && Minecraft.getMinecraft().theWorld != null) {
+            EntityPlayerSP localPlayer = Minecraft.getMinecraft().thePlayer;
+            int bx = net.minecraft.util.MathHelper.floor_double(localPlayer.posX);
+            double eyeY = localPlayer.posY + (double) localPlayer.getEyeHeight();
+            int by = net.minecraft.util.MathHelper.floor_double(eyeY);
+            int bz = net.minecraft.util.MathHelper.floor_double(localPlayer.posZ);
+            net.minecraft.block.Block eyeBlock = localPlayer.worldObj.getBlock(bx, by, bz);
+            boolean inBubble = eyeBlock == com.marrybye.aquaacrobatics.common.block.ModBlocks.bubbleColumn
+                || eyeBlock instanceof com.marrybye.aquaacrobatics.common.block.BlockBubbleColumn;
+            if (inBubble && !wasInBubbleColumn) {
+                boolean down = (localPlayer.worldObj.getBlockMetadata(bx, by, bz) & 1)
+                    == com.marrybye.aquaacrobatics.common.block.BlockBubbleColumn.DOWN;
+                localPlayer.worldObj.playSound(
+                    localPlayer.posX,
+                    localPlayer.posY,
+                    localPlayer.posZ,
+                    down ? "aquaacrobatics:block.bubble_column.whirlpool_inside"
+                        : "aquaacrobatics:block.bubble_column.upwards_inside",
+                    1.0F,
+                    1.0F,
+                    false);
+            }
+            wasInBubbleColumn = inBubble;
+        } else {
+            wasInBubbleColumn = false;
+        }
+
+        if (ConfigHandler.MovementConfig.enableToggleCrawling && Keybindings.forceCrawling != null) {
             boolean isCrawlKeyDown = Keybindings.forceCrawling.getIsKeyPressed();
 
             if (isCrawlKeyDown != wasCrawlKeyDown) {
                 wasCrawlKeyDown = isCrawlKeyDown;
+                boolean holdMode = ConfigHandler.MovementConfig.holdToCrawl;
+                IPlayerResizeable player = Minecraft.getMinecraft().thePlayer instanceof IPlayerResizeable
+                    ? (IPlayerResizeable) Minecraft.getMinecraft().thePlayer
+                    : null;
 
-                IPlayerResizeable player = (IPlayerResizeable) Minecraft.getMinecraft().thePlayer;
-                if (player != null) {
-                    if (isCrawlKeyDown) {
-                        if (player.canForceCrawling()) {
-                            NetworkHandler.INSTANCE
-                                .sendToServer(new PacketSendKey(PacketSendKey.KeybindPacket.START_CRAWLING));
+                if (holdMode) {
+                    if (player != null) {
+                        if (isCrawlKeyDown) {
+                            if (player.canForceCrawling()) {
+                                NetworkHandler.INSTANCE
+                                    .sendToServer(new PacketSendKey(PacketSendKey.KeybindPacket.START_CRAWLING));
+                            } else if (player instanceof EntityPlayerSP) {
+                                ((EntityPlayerSP) player).addChatMessage(
+                                    new ChatComponentTranslation("chat.aquaacrobatics.cannot_toggle_crawling"));
+                            }
                         } else {
-                            ((EntityPlayerSP) player).addChatMessage(
-                                new ChatComponentTranslation("chat.aquaacrobatics.cannot_toggle_crawling"));
+                            NetworkHandler.INSTANCE
+                                .sendToServer(new PacketSendKey(PacketSendKey.KeybindPacket.STOP_CRAWLING));
                         }
-                    } else {
+                    }
+                } else if (isCrawlKeyDown && player != null) {
+                    if (player.canForceCrawling()) {
                         NetworkHandler.INSTANCE
-                            .sendToServer(new PacketSendKey(PacketSendKey.KeybindPacket.STOP_CRAWLING));
+                            .sendToServer(new PacketSendKey(PacketSendKey.KeybindPacket.TOGGLE_CRAWLING));
+                    } else if (player instanceof EntityPlayerSP) {
+                        ((EntityPlayerSP) player)
+                            .addChatMessage(new ChatComponentTranslation("chat.aquaacrobatics.cannot_toggle_crawling"));
                     }
                 }
             }
+        } else {
+            wasCrawlKeyDown = false;
         }
-    }
-
-    @SubscribeEvent
-    public void onKeyPress(InputEvent.KeyInputEvent event) {
-        // Handled in onClientTick instead to properly detect key release
     }
 
     @Override
     public void onPostInit(FMLPostInitializationEvent event) {
         super.onPostInit(event);
+        if (com.marrybye.aquaacrobatics.integration.IntegrationManager.isHatsEnabled()) {
+            com.marrybye.aquaacrobatics.integration.hats.HatsIntegration.register();
+        }
         FogHandler.recomputeBlacklist();
+        updateLeafGraphics();
+    }
+
+    public static void updateLeafGraphics() {
+        Minecraft minecraft = Minecraft.getMinecraft();
+        if (minecraft == null || minecraft.gameSettings == null) return;
+        if (com.marrybye.aquaacrobatics.common.block.ModBlocks.mangroveLeaves instanceof net.minecraft.block.BlockLeaves leaves) {
+            leaves.setGraphicsLevel(minecraft.gameSettings.fancyGraphics);
+        }
     }
 
 }

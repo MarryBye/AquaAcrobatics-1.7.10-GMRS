@@ -1,15 +1,13 @@
 package com.marrybye.aquaacrobatics.common.block;
 
-import java.util.IdentityHashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.init.Blocks;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.IIcon;
@@ -39,10 +37,10 @@ public class BlockBubbleColumn extends Block implements IWaterCellBlock {
     public static final int DOWN = 1;
     private static final int CHECK_PERIOD = 5;
 
-    private static final Map<Block, Boolean> MAGMA_CACHE = new IdentityHashMap<>();
-    private static final Map<Block, Boolean> SOUL_SAND_CACHE = new IdentityHashMap<>();
-    private static Block cachedPreferredMagma;
-    private static boolean preferredMagmaResolved;
+    private static final Map<Block, Boolean> MAGMA_CACHE = new ConcurrentHashMap<>();
+    private static final Map<Block, Boolean> SOUL_SAND_CACHE = new ConcurrentHashMap<>();
+    private static volatile Block cachedPreferredMagma;
+    private static volatile boolean preferredMagmaResolved;
 
     @SideOnly(Side.CLIENT)
     private IIcon icon;
@@ -65,10 +63,7 @@ public class BlockBubbleColumn extends Block implements IWaterCellBlock {
         if (block == Blocks.soul_sand) return true;
         Boolean cached = SOUL_SAND_CACHE.get(block);
         if (cached != null) return cached;
-        String reg = GameData.getBlockRegistry()
-            .getNameForObject(block);
-        boolean match = reg != null && reg.toLowerCase(Locale.ROOT)
-            .contains("soul_sand");
+        boolean match = matchesRegistryPath(block, "soul_sand");
         SOUL_SAND_CACHE.put(block, match);
         return match;
     }
@@ -80,24 +75,18 @@ public class BlockBubbleColumn extends Block implements IWaterCellBlock {
         if (block instanceof BlockMagma) return true;
         Boolean cached = MAGMA_CACHE.get(block);
         if (cached != null) return cached;
-        boolean match = false;
-        String reg = GameData.getBlockRegistry()
-            .getNameForObject(block);
-        if (reg != null) {
-            String lower = reg.toLowerCase(Locale.ROOT);
-            if (lower.contains("magma") && !lower.contains("cream") && !lower.contains("fluid")) {
-                match = true;
-            }
-        }
-        if (!match) {
-            String unloc = block.getUnlocalizedName();
-            if (unloc != null && unloc.toLowerCase(Locale.ROOT)
-                .contains("magma")) {
-                match = true;
-            }
-        }
+        boolean match = matchesRegistryPath(block, "magma") || matchesRegistryPath(block, "magma_block");
         MAGMA_CACHE.put(block, match);
         return match;
+    }
+
+    private static boolean matchesRegistryPath(Block block, String path) {
+        String reg = GameData.getBlockRegistry()
+            .getNameForObject(block);
+        if (reg == null) return false;
+        int colon = reg.indexOf(':');
+        String blockPath = colon >= 0 ? reg.substring(colon + 1) : reg;
+        return blockPath.equalsIgnoreCase(path);
     }
 
     /**
@@ -244,18 +233,15 @@ public class BlockBubbleColumn extends Block implements IWaterCellBlock {
     @Override
     public void onEntityCollidedWithBlock(World world, int x, int y, int z, Entity entity) {
         if (!isEnabled()) return;
-        // Exact 26.4 LivingEntity.baseTick: standing in any bubble column replenishes oxygen underwater.
-        if (entity instanceof EntityLivingBase) {
-            int air = entity.getAir();
-            if (air < 300) {
-                entity.setAir(Math.min(300, air + 10));
-            }
-        }
+        // 1.7.10 invokes this from Entity#doBlockCollisions for every block intersecting the entity bounding box,
+        // independent of collision shape. Driving the bubble physics here (after movement, like 26.4 entityInside)
+        // covers the player, items, boats and mobs even when they are stationary in a column.
         if (!(entity instanceof IBubbleColumnInteractable interactable)) return;
         boolean dragDown = (world.getBlockMetadata(x, y, z) & 1) == DOWN;
         Block above = world.getBlock(x, y + 1, z);
         boolean nothingAbove = above.getCollisionBoundingBoxFromPool(world, x, y + 1, z) == null
-            && above.getMaterial() != Material.water;
+            && above.getMaterial() != Material.water
+            && com.marrybye.aquaacrobatics.common.fluid.FluidlogManager.getWaterLevel(world, x, y + 1, z) < 0;
         if (nothingAbove) {
             interactable.onEnterBubbleColumnWithAirAbove(dragDown);
             if (world.isRemote && world.rand.nextInt(3) == 0) {

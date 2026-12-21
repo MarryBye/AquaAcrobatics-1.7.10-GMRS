@@ -3,12 +3,15 @@ package com.marrybye.aquaacrobatics.util;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.util.MovementInput;
 
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+@SideOnly(Side.CLIENT)
 public class MovementInputStorage extends MovementInput {
 
     public int sprintToggleTimer;
     public boolean isFlying;
     public boolean isSprinting;
-    public boolean isStartingToFly;
 
     public void copyFrom(MovementInput movement) {
 

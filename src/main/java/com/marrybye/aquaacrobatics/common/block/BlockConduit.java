@@ -1,24 +1,18 @@
 package com.marrybye.aquaacrobatics.common.block;
 
-import java.util.List;
-
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.potion.Potion;
-import net.minecraft.potion.PotionEffect;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.IIcon;
 import net.minecraft.world.World;
-
-import com.marrybye.aquaacrobatics.config.ConfigHandler;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
 /**
- * Simplified conduit. A prismarine frame of at least sixteen blocks within a three block radius activates it.
+ * Conduit block. All activation, range, effect, attack and animation logic lives in {@link TileEntityConduit}; the
+ * block is waterloggable through {@code FluidlogManager} and can be harvested by hand.
  */
 public class BlockConduit extends Block {
 
@@ -32,7 +26,6 @@ public class BlockConduit extends Block {
         setStepSound(soundTypeStone);
         setLightLevel(1.0F);
         setBlockBounds(5.0F / 16.0F, 5.0F / 16.0F, 5.0F / 16.0F, 11.0F / 16.0F, 11.0F / 16.0F, 11.0F / 16.0F);
-        setTickRandomly(true);
     }
 
     @Override
@@ -61,40 +54,12 @@ public class BlockConduit extends Block {
     }
 
     @Override
-    public void onBlockAdded(World world, int x, int y, int z) {
-        world.scheduleBlockUpdate(x, y, z, this, 40);
-    }
-
-    @Override
-    public void updateTick(World world, int x, int y, int z, java.util.Random random) {
-        if (world.isRemote || ConfigHandler.oceanConfig == null || !ConfigHandler.oceanConfig.enableConduit) return;
-        if (!isFrameComplete(world, x, y, z)) {
-            world.scheduleBlockUpdate(x, y, z, this, 40);
-            return;
-        }
-        @SuppressWarnings("unchecked")
-        List<EntityPlayer> players = world.getEntitiesWithinAABB(
-            EntityPlayer.class,
-            net.minecraft.util.AxisAlignedBB.getBoundingBox(x - 32, y - 32, z - 32, x + 33, y + 33, z + 33));
-        for (EntityPlayer player : players) {
-            player.addPotionEffect(new PotionEffect(Potion.waterBreathing.id, 220, 0, true));
-            player.addPotionEffect(new PotionEffect(Potion.nightVision.id, 220, 0, true));
-            player.addPotionEffect(new PotionEffect(Potion.digSpeed.id, 220, 0, true));
-        }
-        world.scheduleBlockUpdate(x, y, z, this, 40);
+    public boolean canHarvestBlock(net.minecraft.entity.player.EntityPlayer player, int metadata) {
+        return true;
     }
 
     public static boolean isFrameComplete(World world, int x, int y, int z) {
-        int count = 0;
-        for (int dx = -3; dx <= 3; dx++) {
-            for (int dy = -3; dy <= 3; dy++) {
-                for (int dz = -3; dz <= 3; dz++) {
-                    Block block = world.getBlock(x + dx, y + dy, z + dz);
-                    if (block == ModBlocks.prismarine) count++;
-                }
-            }
-        }
-        return count >= 16;
+        return TileEntityConduit.isFrameComplete(world, x, y, z);
     }
 
     @SideOnly(Side.CLIENT)

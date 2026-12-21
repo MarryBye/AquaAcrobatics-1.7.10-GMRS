@@ -14,6 +14,7 @@ import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.passive.EntitySquid;
 import net.minecraft.entity.passive.EntityWaterMob;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.potion.Potion;
@@ -27,9 +28,12 @@ import net.minecraft.world.biome.BiomeGenBase;
 
 import com.marrybye.aquaacrobatics.common.block.ModBlocks;
 import com.marrybye.aquaacrobatics.common.item.ModItems;
+import com.marrybye.aquaacrobatics.common.util.LineOfSightHelper;
 import com.marrybye.aquaacrobatics.common.world.AquaBiomes;
 import com.marrybye.aquaacrobatics.common.world.OceanBlockPlacer;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
+import com.marrybye.aquaacrobatics.network.NetworkHandler;
+import com.marrybye.aquaacrobatics.network.message.PacketElderGuardianEffect;
 
 /**
  * Direct port of Minecraft 26.4 {@code Guardian} and {@code ElderGuardian}: full 3D underwater swimming (never floating
@@ -262,13 +266,20 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
     }
 
     @Override
+    public void onEntityUpdate() {
+        super.onEntityUpdate();
+        // 26.4 guardians never drown on land: EntityWaterMob's air loss is neutralized every tick.
+        this.setAir(300);
+    }
+
+    @Override
     protected boolean canDespawn() {
         return !isElder();
     }
 
     @Override
     public boolean getCanSpawnHere() {
-        if (ConfigHandler.oceanConfig != null && !ConfigHandler.oceanConfig.spawnGuardians) return false;
+        if (!ConfigHandler.OceanConfig.spawnGuardians) return false;
         if (this.worldObj.difficultySetting == EnumDifficulty.PEACEFUL) return false;
         int x = MathHelper.floor_double(this.posX);
         int y = MathHelper.floor_double(this.posY);
@@ -548,33 +559,47 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
             EntityPlayer.class,
             this.boundingBox.expand(ELDER_EFFECT_RADIUS, ELDER_EFFECT_RADIUS, ELDER_EFFECT_RADIUS));
         for (EntityPlayer player : players) {
-            if (player.capabilities.isCreativeMode || player.capabilities.disableDamage) continue;
+            if (!player.isEntityAlive() || player.capabilities.isCreativeMode || player.capabilities.disableDamage) {
+                continue;
+            }
             if (getDistanceSqToEntity(player) > ELDER_EFFECT_RADIUS * ELDER_EFFECT_RADIUS) continue;
             PotionEffect existing = player.getActivePotionEffect(Potion.digSlowdown);
             if (existing == null || existing.getAmplifier() < ELDER_EFFECT_AMPLIFIER || existing.getDuration() < 1200) {
                 player.addPotionEffect(
                     new PotionEffect(Potion.digSlowdown.id, ELDER_EFFECT_DURATION, ELDER_EFFECT_AMPLIFIER));
-                this.worldObj.playSoundAtEntity(player, "aquaacrobatics:entity.elder_guardian.curse", 1.0F, 1.0F);
+                if (NetworkHandler.INSTANCE != null && player instanceof EntityPlayerMP) {
+                    NetworkHandler.INSTANCE.sendTo(new PacketElderGuardianEffect(true), (EntityPlayerMP) player);
+                }
             }
         }
     }
 
+    /**
+     * 26.4 guardian loot table: 0-2 prismarine shards (+ up to looting), then one roll of cod (weight 2), prismarine
+     * crystals (weight 2) or nothing (weight 1) -> 40% cod / 40% crystals / 20% nothing. Elder guardians additionally
+     * always drop one wet sponge when killed by a player (no dry sponge in 26.4).
+     */
     @Override
     protected void dropFewItems(boolean hitByPlayer, int looting) {
-        int shards = 1 + this.rand.nextInt(2 + looting);
+        int extra = looting > 0 ? this.rand.nextInt(looting + 1) : 0;
+        int shards = this.rand.nextInt(3) + extra;
         for (int i = 0; i < shards; i++) {
             entityDropItem(new ItemStack(ModItems.prismarineShard), 0.0F);
         }
-        if (this.rand.nextBoolean()) {
-            entityDropItem(new ItemStack(ModItems.prismarineCrystals), 0.0F);
-        }
-        if (isElder()) {
-            entityDropItem(new ItemStack(ModBlocks.sponge, 1, 1), 0.0F);
-            if (this.rand.nextBoolean()) {
-                entityDropItem(new ItemStack(ModBlocks.sponge, 1, 0), 0.0F);
+        int roll = this.rand.nextInt(5);
+        if (roll < 2) {
+            ItemStack fish = new ItemStack(
+                isBurning() ? ModItems.cookedFish : ModItems.fish,
+                1 + extra,
+                com.marrybye.aquaacrobatics.common.entity.EntityAquaFish.TYPE_COD);
+            entityDropItem(fish, 0.0F);
+        } else if (roll < 4) {
+            for (int i = 0; i < 1 + extra; i++) {
+                entityDropItem(new ItemStack(ModItems.prismarineCrystals), 0.0F);
             }
-        } else if (this.rand.nextFloat() < 0.025F + looting * 0.01F) {
-            entityDropItem(new ItemStack(ModBlocks.sponge, 1, 0), 0.0F);
+        }
+        if (hitByPlayer && isElder()) {
+            entityDropItem(new ItemStack(ModBlocks.sponge, 1, 1), 0.0F);
         }
     }
 
@@ -587,8 +612,11 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
     @Override
     public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
+        float loadedHealth = this.getHealth();
         if (tag.getBoolean("Elder")) {
             setElder(true);
+            // setElder raises max health to 80; keep the saved health instead of healing on every chunk reload.
+            this.setHealth(loadedHealth);
         }
     }
 
@@ -599,25 +627,8 @@ public class EntityGuardian extends EntityWaterMob implements IMob {
      */
     public boolean hasGuardianLineOfSight(Entity target) {
         if (target == null) return false;
-        double x0 = this.posX;
-        double y0 = this.posY + getEyeHeight();
-        double z0 = this.posZ;
-        double dx = target.posX - x0;
-        double dy = (target.posY + target.height * 0.5D) - y0;
-        double dz = target.posZ - z0;
-        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        int steps = Math.max(1, (int) Math.ceil(dist * 2.0D));
-        for (int i = 1; i < steps; i++) {
-            double t = (double) i / (double) steps;
-            int bx = MathHelper.floor_double(x0 + dx * t);
-            int by = MathHelper.floor_double(y0 + dy * t);
-            int bz = MathHelper.floor_double(z0 + dz * t);
-            if (this.worldObj.getBlock(bx, by, bz)
-                .isOpaqueCube()) {
-                return false;
-            }
-        }
-        return true;
+        return LineOfSightHelper
+            .hasColliderSight(this.worldObj, this.posX, this.posY + this.getEyeHeight(), this.posZ, target);
     }
 
     /**

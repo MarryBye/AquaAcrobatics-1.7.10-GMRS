@@ -57,7 +57,8 @@ public final class WorldGenUnderwaterMagma {
             int x = baseX + 2 + random.nextInt(12);
             int z = baseZ + 2 + random.nextInt(12);
             int floor = OceanBlockPlacer.findFloorLoaded(world, x, z);
-            if (floor >= 14 && floor <= 42 && OceanBlockPlacer.isWaterLoaded(world, x, floor + 1, z)) {
+            if (floor >= 14 && floor <= OceanBlockPlacer.seaLevel(world) - 21
+                && OceanBlockPlacer.isWaterLoaded(world, x, floor + 1, z)) {
                 placePatch(world, random, x, floor, z, magma);
             }
         }
@@ -106,7 +107,8 @@ public final class WorldGenUnderwaterMagma {
      * water directly above, and solid full blocks below and on all 4 horizontal sides.
      */
     private static boolean isValidPlacement(World world, int x, int y, int z) {
-        if (y <= 4 || y >= 58) return false;
+        int seaLevel = OceanBlockPlacer.seaLevel(world);
+        if (y <= 4 || y >= seaLevel - 5) return false;
         Block target = OceanBlockPlacer.getBlockLoaded(world, x, y, z);
         if (target == null || !target.isOpaqueCube() || target == Blocks.bedrock || target == Blocks.ice) {
             return false;
@@ -126,7 +128,8 @@ public final class WorldGenUnderwaterMagma {
     }
 
     private static void populateDownwardColumn(World world, int x, int startY, int z) {
-        for (int y = startY; y < 63; y++) {
+        int seaLevel = OceanBlockPlacer.seaLevel(world);
+        for (int y = startY; y <= seaLevel; y++) {
             if (!OceanBlockPlacer.isWaterLoaded(world, x, y, z)) break;
             OceanBlockPlacer.setBlockFast(world, x, y, z, ModBlocks.bubbleColumn, BlockBubbleColumn.DOWN);
         }

@@ -1,6 +1,9 @@
 package com.marrybye.aquaacrobatics.network;
 
+import com.marrybye.aquaacrobatics.network.message.PacketElderGuardianEffect;
+import com.marrybye.aquaacrobatics.network.message.PacketFluidlog;
 import com.marrybye.aquaacrobatics.network.message.PacketSendKey;
+import com.marrybye.aquaacrobatics.network.message.PacketSpinAttack;
 
 import cpw.mods.fml.common.network.NetworkRegistry;
 import cpw.mods.fml.common.network.simpleimpl.SimpleNetworkWrapper;
@@ -12,7 +15,7 @@ public class NetworkHandler {
 
     public static SimpleNetworkWrapper INSTANCE = null;
 
-    public NetworkHandler() {}
+    private NetworkHandler() {}
 
     public static int nextID() {
         return packetId++;
@@ -21,14 +24,12 @@ public class NetworkHandler {
     public static void registerMessages(String channelName) {
         INSTANCE = NetworkRegistry.INSTANCE.newSimpleChannel(channelName);
         ServerTaskQueue.register();
-        registerMessages();
-    }
-
-    public static void registerMessages() {
         INSTANCE.registerMessage(PacketSendKey.Handler.class, PacketSendKey.class, nextID(), Side.SERVER);
+        INSTANCE.registerMessage(PacketFluidlog.Handler.class, PacketFluidlog.class, nextID(), Side.CLIENT);
+        INSTANCE.registerMessage(PacketSpinAttack.Handler.class, PacketSpinAttack.class, nextID(), Side.CLIENT);
         INSTANCE.registerMessage(
-            com.marrybye.aquaacrobatics.network.message.PacketFluidlog.Handler.class,
-            com.marrybye.aquaacrobatics.network.message.PacketFluidlog.class,
+            PacketElderGuardianEffect.Handler.class,
+            PacketElderGuardianEffect.class,
             nextID(),
             Side.CLIENT);
     }

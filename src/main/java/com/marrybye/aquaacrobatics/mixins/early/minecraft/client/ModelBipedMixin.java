@@ -17,9 +17,10 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.marrybye.aquaacrobatics.client.model.IModelBipedSwimming;
 import com.marrybye.aquaacrobatics.common.entity.EntityDrowned;
 import com.marrybye.aquaacrobatics.common.item.ModItems;
@@ -37,6 +38,8 @@ public abstract class ModelBipedMixin extends ModelBase implements IModelBipedSw
     @Shadow
     public ModelRenderer bipedHeadwear;
     @Shadow
+    public ModelRenderer bipedBody;
+    @Shadow
     public ModelRenderer bipedRightArm;
     @Shadow
     public ModelRenderer bipedLeftArm;
@@ -44,41 +47,35 @@ public abstract class ModelBipedMixin extends ModelBase implements IModelBipedSw
     public ModelRenderer bipedRightLeg;
     @Shadow
     public ModelRenderer bipedLeftLeg;
+    @Shadow
+    public boolean isSneak;
 
     @Unique
-    public float swimAnimation;
+    public float aqua$swimAnimation;
 
-    @Redirect(
+    @WrapOperation(
         method = "render",
         at = @At(
             value = "INVOKE",
             target = "Lnet/minecraft/client/model/ModelBiped;setRotationAngles(FFFFFFLnet/minecraft/entity/Entity;)V"))
-    public void setRotationAngles(ModelBiped modelBiped, float limbSwing, float limbSwingAmount, float ageInTicks,
-        float netHeadYaw, float headPitch, float scaleFactor, Entity entityIn) {
+    public void aqua$setRotationAngles(ModelBiped modelBiped, float limbSwing, float limbSwingAmount, float ageInTicks,
+        float netHeadYaw, float headPitch, float scaleFactor, Entity entityIn, Operation<Void> original) {
 
+        original.call(modelBiped, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scaleFactor, entityIn);
         if (entityIn instanceof IPlayerResizeable) {
 
             boolean flag = EFRIntegration.getTicksElytraFlying((EntityPlayer) entityIn) > 4;
             boolean flag1 = ((IPlayerResizeable) entityIn).isActuallySwimming();
-            if (!flag && this.swimAnimation > 0.0F) {
-
-                if (flag1) {
-
-                    headPitch = this
-                        .rotLerpRad(this.swimAnimation, this.bipedHead.rotateAngleX, ((float) -Math.PI / 4F))
-                        / 0.017453292F;
-                } else {
-
-                    headPitch = this.rotLerpRad(
-                        this.swimAnimation,
-                        this.bipedHead.rotateAngleX,
-                        headPitch * ((float) Math.PI / 180F)) / 0.017453292F;
-                }
+            if (!flag && this.aqua$swimAnimation > 0.0F) {
+                // Use the head angle produced by the vanilla call (derived from the current headPitch) instead of the
+                // stale bipedHead.rotateAngleX value from the previous frame.
+                float currentHeadX = this.bipedHead.rotateAngleX;
+                float targetHeadX = flag1 ? -((float) Math.PI / 4F) : currentHeadX;
+                float blended = this.rotLerpRad(this.aqua$swimAnimation, currentHeadX, targetHeadX);
+                this.bipedHead.rotateAngleX = blended;
+                if (this.bipedHeadwear != null) this.bipedHeadwear.rotateAngleX = blended;
             }
         }
-
-        modelBiped
-            .setRotationAngles(limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scaleFactor, entityIn);
     }
 
     @Inject(
@@ -97,27 +94,27 @@ public abstract class ModelBipedMixin extends ModelBase implements IModelBipedSw
             && player.getItemInUseCount() > 0) {
 
             ItemStack stack = livingEntityIn.getHeldItem();
-            if (stack != null && stack.getItemUseAction() == EnumAction.eat
-                || stack.getItemUseAction() == EnumAction.drink) {
+            if (stack != null
+                && (stack.getItemUseAction() == EnumAction.eat || stack.getItemUseAction() == EnumAction.drink)) {
 
                 float partialTicks = (float) (ageInTicks - Math.floor(ageInTicks));
                 float animationCount = player.getItemInUseCount() - partialTicks + 1.0F;
-                float useRatio = animationCount / (float) stack.getMaxItemUseDuration();
+                int useDuration = Math.max(1, stack.getMaxItemUseDuration());
+                float useRatio = animationCount / (float) useDuration;
                 float f = 1.0F - (float) Math.pow(useRatio, 27.0D);
                 if (useRatio < 0.8F) {
 
                     f += MathHelper.abs(MathHelper.cos(animationCount / 4.0F * (float) Math.PI) * 0.1F);
                 }
 
+                // Animate only the right (holding) arm like 1.13+ HumanoidModel.ArmPose.ITEM.
                 bipedRightArm.rotateAngleX = f * (bipedRightArm.rotateAngleX * 0.5F - ((float) Math.PI * 4.0F / 10.0F));
                 bipedRightArm.rotateAngleY = f * (float) Math.PI / 6F * (-1.0F);
-                bipedLeftArm.rotateAngleX = f * (bipedLeftArm.rotateAngleX * 0.5F - ((float) Math.PI * 4.0F / 10.0F));
-                bipedLeftArm.rotateAngleY = f * (float) Math.PI / 6F * (1.0F);
             }
         }
     }
 
-    @Inject(method = "setRotationAngles", at = @At(value = "TAIL"), cancellable = true)
+    @Inject(method = "setRotationAngles", at = @At(value = "TAIL"))
     public void setRotationAnglesPost(float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw,
         float headPitch, float scaleFactor, Entity entityIn, CallbackInfo callbackInfo) {
 
@@ -142,18 +139,18 @@ public abstract class ModelBipedMixin extends ModelBase implements IModelBipedSw
             this.bipedRightArm.rotateAngleY = 0.0F;
             this.bipedRightArm.rotateAngleZ = MathHelper.cos(ageInTicks * 0.09F) * 0.05F + 0.05F;
             this.bipedRightArm.rotateAngleX += MathHelper.sin(ageInTicks * 0.067F) * 0.05F;
-            if (entityIn instanceof EntityLivingBase && ((EntityLivingBase) entityIn).isSneaking()) {
+            if (this.isSneak) {
                 this.bipedRightArm.rotateAngleX += 0.4F;
             }
         }
 
-        if (this.swimAnimation > 0.0F) {
+        if (this.aqua$swimAnimation > 0.0F) {
 
             // Exact 26.4 HumanoidModel.setupSwimAnimation: only animate swimming arms when not using an item.
             if (!isUsingItem) {
                 float f1 = limbSwing % 26.0F;
-                float f2 = this.onGround > 0.0F ? 0.0F : this.swimAnimation;
-                float f3 = this.onGround > 0.0F ? 0.0F : this.swimAnimation;
+                float f2 = this.onGround > 0.0F ? 0.0F : this.aqua$swimAnimation;
+                float f3 = this.onGround > 0.0F ? 0.0F : this.aqua$swimAnimation;
                 if (f1 < 14.0F) {
 
                     this.bipedLeftArm.rotateAngleX = this.rotLerpRad(f3, this.bipedLeftArm.rotateAngleX, 0.0F);
@@ -165,11 +162,11 @@ public abstract class ModelBipedMixin extends ModelBase implements IModelBipedSw
                     this.bipedLeftArm.rotateAngleZ = this.rotLerpRad(
                         f3,
                         this.bipedLeftArm.rotateAngleZ,
-                        (float) Math.PI + 1.8707964F * this.getArmAngleSq(f1) / this.getArmAngleSq(14.0F));
+                        (float) Math.PI + 1.8707964F * this.aqua$getArmAngleSq(f1) / this.aqua$getArmAngleSq(14.0F));
                     this.bipedRightArm.rotateAngleZ = MathHelperNew.lerp(
                         f2,
                         this.bipedRightArm.rotateAngleZ,
-                        (float) Math.PI - 1.8707964F * this.getArmAngleSq(f1) / this.getArmAngleSq(14.0F));
+                        (float) Math.PI - 1.8707964F * this.aqua$getArmAngleSq(f1) / this.aqua$getArmAngleSq(14.0F));
                 } else if (f1 >= 14.0F && f1 < 22.0F) {
 
                     float f10 = (f1 - 14.0F) / 8.0F;
@@ -208,15 +205,43 @@ public abstract class ModelBipedMixin extends ModelBase implements IModelBipedSw
             }
 
             this.bipedLeftLeg.rotateAngleX = MathHelperNew.lerp(
-                this.swimAnimation,
+                this.aqua$swimAnimation,
                 this.bipedLeftLeg.rotateAngleX,
                 0.3F * MathHelper.cos(limbSwing * 0.33333334F + (float) Math.PI));
             this.bipedRightLeg.rotateAngleX = MathHelperNew.lerp(
-                this.swimAnimation,
+                this.aqua$swimAnimation,
                 this.bipedRightLeg.rotateAngleX,
                 0.3F * MathHelper.cos(limbSwing * 0.33333334F));
+        }
 
-            callbackInfo.cancel();
+        this.aqua$applyModernCrouchOffsets(entityIn);
+    }
+
+    /**
+     * Exact Minecraft 26.4 HumanoidModel.setupAnim crouch offsets. 1.7.10 only lowered the head by 1 pixel and raised
+     * the legs by 3 pixels while leaving the body and arms standing; the modern model lowers the head by 4.2 pixels,
+     * the body and arms by 3.2 pixels and keeps the legs attached at the standing height. Together with the -0.125
+     * block render offset from AvatarRenderer#getRenderOffset this brings the crouched head under a 1.5 block gap.
+     */
+    @Unique
+    private void aqua$applyModernCrouchOffsets(Entity entityIn) {
+        if (!(entityIn instanceof EntityPlayer)) return;
+        if (this.isSneak) {
+            this.bipedHead.rotationPointY = 4.2F;
+            if (this.bipedHeadwear != null) this.bipedHeadwear.rotationPointY = 4.2F;
+            this.bipedBody.rotationPointY = 3.2F;
+            this.bipedRightArm.rotationPointY = 5.2F;
+            this.bipedLeftArm.rotationPointY = 5.2F;
+            this.bipedRightLeg.rotationPointY = 12.0F;
+            this.bipedLeftLeg.rotationPointY = 12.0F;
+        } else {
+            this.bipedHead.rotationPointY = 0.0F;
+            if (this.bipedHeadwear != null) this.bipedHeadwear.rotationPointY = 0.0F;
+            this.bipedBody.rotationPointY = 0.0F;
+            this.bipedRightArm.rotationPointY = 2.0F;
+            this.bipedLeftArm.rotationPointY = 2.0F;
+            this.bipedRightLeg.rotationPointY = 12.0F;
+            this.bipedLeftLeg.rotationPointY = 12.0F;
         }
     }
 
@@ -224,13 +249,17 @@ public abstract class ModelBipedMixin extends ModelBase implements IModelBipedSw
     public void setLivingAnimations(@Nonnull EntityLivingBase entitylivingbaseIn, float limbSwing,
         float limbSwingAmount, float partialTickTime) {
 
+        super.setLivingAnimations(entitylivingbaseIn, limbSwing, limbSwingAmount, partialTickTime);
         if (entitylivingbaseIn instanceof IPlayerResizeable) {
 
-            this.swimAnimation = ((IPlayerResizeable) entitylivingbaseIn).getSwimAnimation(partialTickTime);
+            this.aqua$swimAnimation = ((IPlayerResizeable) entitylivingbaseIn).getSwimAnimation(partialTickTime);
+        } else {
+            this.aqua$swimAnimation = 0.0F;
         }
     }
 
-    private float getArmAngleSq(float limbSwing) {
+    @Unique
+    private float aqua$getArmAngleSq(float limbSwing) {
 
         return -65.0F * limbSwing + limbSwing * limbSwing;
     }
@@ -253,9 +282,9 @@ public abstract class ModelBipedMixin extends ModelBase implements IModelBipedSw
     }
 
     @Override
-    public void setSwimAnimation(float swimAnimation) {
+    public void setSwimAnimation(float aqua$swimAnimation) {
 
-        this.swimAnimation = swimAnimation;
+        this.aqua$swimAnimation = aqua$swimAnimation;
     }
 
 }

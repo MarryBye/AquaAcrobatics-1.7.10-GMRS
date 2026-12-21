@@ -66,6 +66,8 @@ public interface IPlayerResizeable {
 
     void startSpinAttack(int ticks);
 
+    void stopSpinAttack();
+
     boolean isSpinAttacking();
 
 }

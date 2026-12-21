@@ -8,26 +8,17 @@ import net.minecraft.world.World;
 
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import com.marrybye.aquaacrobatics.util.BlockPos;
-
 public class UnderwaterGrassLikeHandler {
 
     public static void handleUnderwaterGrassLikeBlock(World world, int x, int y, int z, Random rand, CallbackInfo ci) {
-        BlockPos pos = new BlockPos(x, y, z);
-        if (world.isRemote || !world.doChunksNearChunkExist(pos.getX(), pos.getY(), pos.getZ(), 3)) {
+        if (world.isRemote || !world.blockExists(x, y, z)) {
             ci.cancel();
             return;
         }
-        Block above = world.getBlock(
-            pos.up()
-                .getX(),
-            pos.up()
-                .getY(),
-            pos.up()
-                .getZ());
+        Block above = world.getBlock(x, y + 1, z);
         if (above.getMaterial()
             .isLiquid()) {
-            world.setBlock(pos.getX(), pos.getY(), pos.getZ(), Blocks.dirt);
+            world.setBlock(x, y, z, Blocks.dirt);
             ci.cancel();
         }
     }

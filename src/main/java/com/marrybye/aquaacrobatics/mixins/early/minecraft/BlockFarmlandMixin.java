@@ -7,21 +7,21 @@ import net.minecraft.world.World;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.marrybye.aquaacrobatics.common.fluid.FluidlogManager;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
 
 @Mixin(BlockFarmland.class)
 public class BlockFarmlandMixin {
 
-    @Redirect(
+    @WrapOperation(
         method = "func_149821_m",
-        require = 0,
         at = @At(value = "INVOKE", target = "Lnet/minecraft/world/World;getBlock(III)Lnet/minecraft/block/Block;"))
-    private Block aqua$hydrateFromFluidlog(World world, int x, int y, int z) {
-        if (ConfigHandler.fluidlogConfig != null && ConfigHandler.fluidlogConfig.farmlandHydration
-            && FluidlogManager.isWaterlogged(world, x, y, z)) return Blocks.water;
-        return world.getBlock(x, y, z);
+    private Block aqua$hydrateFromFluidlog(World world, int x, int y, int z, Operation<Block> original) {
+        if (ConfigHandler.FluidlogConfig.farmlandHydration && FluidlogManager.isWaterlogged(world, x, y, z))
+            return Blocks.water;
+        return original.call(world, x, y, z);
     }
 }

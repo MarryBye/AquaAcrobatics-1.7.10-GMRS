@@ -1,278 +1,469 @@
 package com.marrybye.aquaacrobatics.config;
 
-import com.gtnewhorizon.gtnhlib.config.Config;
-import com.gtnewhorizon.gtnhlib.eventbus.EventBusSubscriber;
+import java.io.File;
+import java.util.Locale;
+
+import net.minecraftforge.common.config.Configuration;
+
 import com.marrybye.aquaacrobatics.AquaAcrobatics;
-import com.marrybye.aquaacrobatics.biome.BiomeWaterFogColors;
-import com.marrybye.aquaacrobatics.client.handler.FogHandler;
 
-import cpw.mods.fml.client.event.ConfigChangedEvent;
-import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+/**
+ * Forge configuration facade. Every option declared here is exposed in the MBUI configuration screen by
+ * {@code AquaConfigProvider}; keep both in sync.
+ */
+public final class ConfigHandler {
 
-@Config(modid = AquaAcrobatics.MODID)
-@EventBusSubscriber
-public class ConfigHandler {
+    private static final String CATEGORY_GENERAL = "general";
+    private static final String CATEGORY_MOVEMENT = "movement";
+    private static final String CATEGORY_WATER = "water";
+    private static final String CATEGORY_MISCELLANEOUS = "miscellaneous";
+    private static final String CATEGORY_OCEAN = "ocean";
+    private static final String CATEGORY_FLUIDLOG = "fluidlog";
+    private static final String CATEGORY_INTEGRATION = "integration";
+    private static final String CATEGORY_IDS = "ids";
 
-    @Config.Name("Push Player Out Of Blocks")
-    @Config.Comment({
-        "STANDARD - The player will occasionally be pushed out of certain spaces. Collisions are evaluated for full cubes only, non-full cubes are ignored. This is the default behavior up to Minecraft 1.12.",
-        "APPROXIMATE - The player can move into more spaces, but will still be pushed out of some. Collisions are evaluated for full cubes only, non-full cubes are ignored.",
-        "EXACT - The player can move into all spaces as expected. Collisions are evaluated for all types of cubes. This is the default behavior in Minecraft 1.13 and onwards." })
+    private static Configuration configuration;
+
     public static PlayerBlockCollisions playerBlockCollisions = PlayerBlockCollisions.APPROXIMATE;
+    public static boolean enableDebugLogging = false;
 
-    @SuppressWarnings("unused")
-    @Config.Name("blocks")
-    @Config.Comment("Block-related config options (must match server).")
-    public static BlocksConfig blocksConfig;
+    private ConfigHandler() {}
 
-    @SuppressWarnings("unused")
-    @Config.Name("movement")
-    @Config.Comment("Movement related config options.")
-    public static MovementConfig movementConfig;
-
-    @SuppressWarnings("unused")
-    @Config.Name("miscellaneous")
-    @Config.Comment("Config options for various features of the mod.")
-    public static MiscellaneousConfig miscellaneousConfig;
-
-    @SuppressWarnings("unused")
-    @Config.Name("integration")
-    @Config.Comment("Control compatibility settings for individual mods.")
-    public static IntegrationConfig integrationConfig;
-
-    @SuppressWarnings("unused")
-    @Config.Name("ocean")
-    @Config.Comment("Modern ocean content, biomes, world generation and mobs.")
-    public static OceanConfig oceanConfig = new OceanConfig();
-
-    @SuppressWarnings("unused")
-    @Config.Name("fluidlog")
-    @Config.Comment("Water logging for supported blocks.")
-    public static FluidlogConfig fluidlogConfig = new FluidlogConfig();
-
-    public static class OceanConfig {
-
-        @Config.Name("Generate Modern Oceans")
-        @Config.Comment("Replace vanilla oceans and rivers with warm, lukewarm, ocean, cold and frozen variants, including their deep variants.")
-        public boolean generateOceans = true;
-
-        @Config.Name("Generate Coral Reefs")
-        @Config.Comment("Generate coral blocks, plants and fans on warm and lukewarm ocean floors.")
-        public boolean generateCoral = true;
-
-        @Config.Name("Generate Kelp")
-        @Config.Comment("Generate kelp forests in cold, frozen and deep oceans.")
-        public boolean generateKelp = true;
-
-        @Config.Name("Generate Seagrass")
-        @Config.Comment("Generate seagrass on ocean floors.")
-        public boolean generateSeagrass = true;
-
-        @Config.Name("Generate Ocean Monuments")
-        @Config.Comment("Generate prismarine ocean monuments with guardians in deep oceans.")
-        public boolean generateMonuments = true;
-
-        @Config.Name("Generate Ocean Ruins")
-        @Config.Comment("Generate small prismarine and gravel ocean ruins with loot chests.")
-        public boolean generateOceanRuins = true;
-
-        @Config.Name("Spawn Fish")
-        @Config.Comment("Spawn cod, salmon, tropical fish and pufferfish in ocean biomes.")
-        public boolean spawnFish = true;
-
-        @Config.Name("Spawn Drowned")
-        @Config.Comment("Spawn drowned in ocean biomes.")
-        public boolean spawnDrowned = true;
-
-        @Config.Name("Spawn Guardians")
-        @Config.Comment("Spawn guardians near ocean monuments.")
-        public boolean spawnGuardians = true;
-
-        @Config.Name("Enable Trident")
-        @Config.Comment("Enable tridents dropped by drowned and thrown by players.")
-        public boolean enableTrident = true;
-
-        @Config.Name("Enable Conduit")
-        @Config.Comment("Enable the conduit block and its prismarine frame effect.")
-        public boolean enableConduit = true;
-
-        @Config.Name("Enable Magma Block")
-        @Config.Comment("Register Aqua Acrobatics' magma block. Disable if another mod (e.g. Et Futurum Requiem) provides magma; bubble columns automatically support modded magma blocks.")
-        @Config.RequiresMcRestart
-        public boolean enableMagmaBlock = true;
-
-        @Config.Name("Generate Underwater Magma")
-        @Config.Comment("Generate 26.4-style underwater magma clusters and downward bubble columns in deep oceans and underwater caves.")
-        public boolean generateUnderwaterMagma = true;
-
-        @Config.Name("Debug Logging")
-        @Config.Comment("Enable verbose diagnostic logging (off by default).")
-        public boolean debugLogging = false;
+    public static void init(File configFile) {
+        configuration = new Configuration(configFile);
+        configuration.load();
+        loadValues();
+        configuration.save();
+        AquaAcrobatics.debug("Loaded configuration from {}", configFile.getAbsolutePath());
     }
 
-    public static class FluidlogConfig {
-
-        @Config.Name("Enable Fluid Logging")
-        @Config.Comment("Allow supported blocks to hold water without leaving an air pocket.")
-        public boolean enabled = true;
-
-        @Config.Name("Render Water In Fluid Logged Blocks")
-        @Config.Comment("Render a water surface inside waterlogged blocks.")
-        public boolean renderWater = true;
-
-        @Config.Name("Hydrate Farmland")
-        @Config.Comment("Let waterlogged blocks hydrate farmland and sugar cane like a water source.")
-        public boolean farmlandHydration = true;
-
-        @Config.Name("Supported Blocks")
-        @Config.Comment("Registry names of blocks that can be waterlogged in addition to the built-in list.")
-        public String[] extraBlocks = new String[0];
+    public static void save() {
+        if (configuration == null) return;
+        writeValues();
+        configuration.save();
+        AquaAcrobatics.debug(
+            "Saved configuration to {}",
+            configuration.getConfigFile()
+                .getAbsolutePath());
     }
 
-    public static class MovementConfig {
+    private static void loadValues() {
+        String collisionMode = configuration.getString(
+            "playerBlockCollisions",
+            CATEGORY_GENERAL,
+            PlayerBlockCollisions.APPROXIMATE.name(),
+            "Collision mode used when the player pushes into blocks: STANDARD, APPROXIMATE or EXACT.");
+        try {
+            playerBlockCollisions = PlayerBlockCollisions.valueOf(
+                collisionMode.trim()
+                    .toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            playerBlockCollisions = PlayerBlockCollisions.APPROXIMATE;
+        }
+        enableDebugLogging = configuration
+            .getBoolean("enableDebugLogging", CATEGORY_GENERAL, false, "Enable verbose diagnostic logging.");
 
-        @Config.Name("Easy Elytra Takeoff" + " (Not working)")
-        @Config.Comment("Taking off with an elytra from the ground is now far easier like in Minecraft 1.15 and onwards.")
-        public static boolean easyElytraTakeoff = true;
+        MovementConfig.noDoubleTapSprinting = configuration.getBoolean(
+            "noDoubleTapSprinting",
+            CATEGORY_MOVEMENT,
+            false,
+            "Prevent sprinting from being triggered by double tapping forward.");
+        MovementConfig.sidewaysSprinting = configuration
+            .getBoolean("sidewaysSprinting", CATEGORY_MOVEMENT, false, "Allow sprinting to the left and right.");
+        MovementConfig.sidewaysSwimming = configuration
+            .getBoolean("sidewaysSwimming", CATEGORY_MOVEMENT, false, "Allow swimming to the left and right.");
+        MovementConfig.enableCrawling = configuration
+            .getBoolean("enableCrawling", CATEGORY_MOVEMENT, true, "Allow crawling to prevent suffocation.");
+        MovementConfig.enableToggleCrawling = configuration
+            .getBoolean("enableToggleCrawling", CATEGORY_MOVEMENT, true, "Enable the crawl toggle keybind.");
+        MovementConfig.holdToCrawl = configuration.getBoolean(
+            "holdToCrawl",
+            CATEGORY_MOVEMENT,
+            false,
+            "Hold the crawl key to crawl instead of toggling crawling on each press.");
+        MovementConfig.newProjectileBehavior = configuration.getBoolean(
+            "newProjectileBehavior",
+            CATEGORY_MOVEMENT,
+            false,
+            "Use 1.13+ projectile behavior and let bubble columns affect ender pearls.");
+        MovementConfig.newClimbingBehavior = configuration.getBoolean(
+            "newClimbingBehavior",
+            CATEGORY_MOVEMENT,
+            false,
+            "Allow climbing vines and climbing by pressing jump.");
+        MovementConfig.effectsWhileCrawling = configuration.getBoolean(
+            "effectsWhileCrawling",
+            CATEGORY_MOVEMENT,
+            true,
+            "Apply slowness and mining fatigue while crawling.");
 
-        @Config.Name("No Double Tab Sprinting")
-        @Config.Comment("Prevent sprinting from being triggered by double tapping the walk forward key.")
-        public static boolean noDoubleTapSprinting = false;
+        BlocksConfig.brighterWater = configuration
+            .getBoolean("brighterWater", CATEGORY_WATER, true, "Make water reduce light by 1 per block instead of 3.");
+        BlocksConfig.newWaterColors = configuration
+            .getBoolean("newWaterColors", CATEGORY_WATER, true, "Use the 1.13+ water rendering and colors.");
+        BlocksConfig.newWaterFog = configuration
+            .getBoolean("newWaterFog", CATEGORY_WATER, true, "Use the 1.13+ water fog.");
 
-        @Config.Name("Sideways Sprinting")
-        @Config.Comment("Enables sprinting to the left and right.")
-        public static boolean sidewaysSprinting = false;
+        MiscellaneousConfig.slowAirReplenish = configuration.getBoolean(
+            "slowAirReplenish",
+            CATEGORY_MISCELLANEOUS,
+            true,
+            "Replenish air slowly when out of water instead of immediately.");
+        MiscellaneousConfig.eatingAnimation = configuration
+            .getBoolean("eatingAnimation", CATEGORY_MISCELLANEOUS, true, "Animate eating in third-person view.");
+        MiscellaneousConfig.bubbleColumns = configuration
+            .getBoolean("bubbleColumns", CATEGORY_MISCELLANEOUS, true, "Enable bubble columns.");
+        MiscellaneousConfig.customBiomeWaterColors = configuration.getStringList(
+            "customBiomeWaterColors",
+            CATEGORY_MISCELLANEOUS,
+            new String[0],
+            "Per-biome water and fog colors as modname:biome,color,fogcolor entries.");
+        MiscellaneousConfig.providerFogBlacklist = configuration.getStringList(
+            "providerFogBlacklist",
+            CATEGORY_MISCELLANEOUS,
+            new String[] { "thebetweenlands.common.world.WorldProviderBetweenlands" },
+            "WorldProvider class names where the custom fog is disabled.");
+        MiscellaneousConfig.floatingItems = configuration
+            .getBoolean("floatingItems", CATEGORY_MISCELLANEOUS, true, "Let dropped items float in water.");
+        MiscellaneousConfig.BoatId = configuration
+            .getInt("boatId", CATEGORY_MISCELLANEOUS, 29, 0, 31, "DataWatcher id used for boat state.");
+        MiscellaneousConfig.poseId = configuration
+            .getInt("poseId", CATEGORY_MISCELLANEOUS, 30, 0, 31, "DataWatcher id used for the player pose.");
+        MiscellaneousConfig.CrawlingId = configuration
+            .getInt("crawlingId", CATEGORY_MISCELLANEOUS, 31, 0, 31, "DataWatcher id used for crawling state.");
 
-        @Config.Name("Sideways Swimming")
-        @Config.Comment("Enables swimming to the left and right.")
-        public static boolean sidewaysSwimming = false;
+        OceanConfig.generateOceans = configuration.getBoolean(
+            "generateOceans",
+            CATEGORY_OCEAN,
+            true,
+            "Replace vanilla oceans and rivers with modern warm, lukewarm, cold, frozen and river variants.");
+        OceanConfig.generateCoral = configuration
+            .getBoolean("generateCoral", CATEGORY_OCEAN, true, "Generate coral in warm and lukewarm oceans.");
+        OceanConfig.generateKelp = configuration
+            .getBoolean("generateKelp", CATEGORY_OCEAN, true, "Generate kelp in cold, frozen and deep oceans.");
+        OceanConfig.generateSeagrass = configuration
+            .getBoolean("generateSeagrass", CATEGORY_OCEAN, true, "Generate seagrass and sea pickles on ocean floors.");
+        OceanConfig.generateMonuments = configuration
+            .getBoolean("generateMonuments", CATEGORY_OCEAN, true, "Generate ocean monuments in deep oceans.");
+        OceanConfig.generateOceanRuins = configuration
+            .getBoolean("generateOceanRuins", CATEGORY_OCEAN, true, "Generate ocean ruins and shipwrecks.");
+        OceanConfig.generateMangroveSwamps = configuration.getBoolean(
+            "generateMangroveSwamps",
+            CATEGORY_OCEAN,
+            true,
+            "Generate hot wetland mangrove swamps as a separate biome.");
+        OceanConfig.spawnFish = configuration
+            .getBoolean("spawnFish", CATEGORY_OCEAN, true, "Spawn fish in ocean biomes.");
+        OceanConfig.spawnDrowned = configuration
+            .getBoolean("spawnDrowned", CATEGORY_OCEAN, true, "Spawn drowned in ocean biomes.");
+        OceanConfig.spawnGuardians = configuration
+            .getBoolean("spawnGuardians", CATEGORY_OCEAN, true, "Spawn guardians near ocean monuments.");
+        OceanConfig.enableTrident = configuration
+            .getBoolean("enableTrident", CATEGORY_OCEAN, true, "Enable tridents and their thrown form.");
+        OceanConfig.enableConduit = configuration
+            .getBoolean("enableConduit", CATEGORY_OCEAN, true, "Enable the conduit block and its prismarine frame.");
+        OceanConfig.enableMagmaBlock = configuration.getBoolean(
+            "enableMagmaBlock",
+            CATEGORY_OCEAN,
+            true,
+            "Register Aqua Acrobatics' magma block (requires a Minecraft restart).");
+        OceanConfig.generateUnderwaterMagma = configuration.getBoolean(
+            "generateUnderwaterMagma",
+            CATEGORY_OCEAN,
+            true,
+            "Generate underwater magma clusters and downward bubble columns.");
 
-        @Config.Name("Enable Crawling")
-        @Config.Comment("Enables crawling to prevent suffocation. Note that if you disable this there will probably be behavioral differences from 1.13.")
-        public static boolean enableCrawling = true;
+        FluidlogConfig.enabled = configuration
+            .getBoolean("enabled", CATEGORY_FLUIDLOG, true, "Allow supported blocks to hold water.");
+        FluidlogConfig.renderWater = configuration
+            .getBoolean("renderWater", CATEGORY_FLUIDLOG, true, "Render a water surface inside waterlogged blocks.");
+        FluidlogConfig.farmlandHydration = configuration.getBoolean(
+            "farmlandHydration",
+            CATEGORY_FLUIDLOG,
+            true,
+            "Let waterlogged blocks hydrate farmland and sugar cane like a water source.");
+        FluidlogConfig.extraBlocks = configuration.getStringList(
+            "extraBlocks",
+            CATEGORY_FLUIDLOG,
+            new String[0],
+            "Additional block registry names that can be waterlogged.");
 
-        @Config.Name("Enable Toggle Crawling")
-        @Config.Comment("Enables a keybind to toggle crawling.")
-        public static boolean enableToggleCrawling = true;
+        IntegrationConfig.ae2Integration = configuration
+            .getBoolean("ae2Integration", CATEGORY_INTEGRATION, true, "Enable Applied Energistics 2 compatibility.");
+        IntegrationConfig.morphIntegration = configuration
+            .getBoolean("morphIntegration", CATEGORY_INTEGRATION, true, "Enable Morph compatibility.");
+        IntegrationConfig.hatsIntegration = configuration
+            .getBoolean("hatsIntegration", CATEGORY_INTEGRATION, true, "Enable Hats compatibility.");
+        IntegrationConfig.efrIntegration = configuration
+            .getBoolean("efrIntegration", CATEGORY_INTEGRATION, true, "Enable Et Futurum Requiem compatibility.");
 
-        @Config.Name("New Projectile Behavior")
-        @Config.Comment("Modify projectile behavior to be closer to that of newer versions (fixes MC-73884 and allows bubble columns to work with ender pearls).")
-        public static boolean newProjectileBehavior = false;
-
-        @Config.Name("New Climbing Behavior")
-        @Config.Comment("Allow climbing vines and climbing by pressing jump.")
-        public static boolean newClimbingBehavior = false;
-
-        @Config.Name("Effects While Crawling")
-        @Config.Comment("Apply slowness and mining fatigue while crawling.")
-        public static boolean effectsWhileCrawling = true;
-
+        IdConfig.warmOceanId = loadId("warmOceanId", "Biome id for Warm Ocean (-1 allocates automatically).");
+        IdConfig.lukewarmOceanId = loadId(
+            "lukewarmOceanId",
+            "Biome id for Lukewarm Ocean (-1 allocates automatically).");
+        IdConfig.coldOceanId = loadId("coldOceanId", "Biome id for Cold Ocean (-1 allocates automatically).");
+        IdConfig.frozenOceanId = loadId("frozenOceanId", "Biome id for Frozen Ocean (-1 allocates automatically).");
+        IdConfig.deepWarmOceanId = loadId(
+            "deepWarmOceanId",
+            "Biome id for Deep Warm Ocean (-1 allocates automatically).");
+        IdConfig.deepLukewarmOceanId = loadId(
+            "deepLukewarmOceanId",
+            "Biome id for Deep Lukewarm Ocean (-1 allocates automatically).");
+        IdConfig.deepColdOceanId = loadId(
+            "deepColdOceanId",
+            "Biome id for Deep Cold Ocean (-1 allocates automatically).");
+        IdConfig.deepFrozenOceanId = loadId(
+            "deepFrozenOceanId",
+            "Biome id for Deep Frozen Ocean (-1 allocates automatically).");
+        IdConfig.oceanId = loadId("oceanId", "Biome id for Ocean (-1 allocates automatically).");
+        IdConfig.deepOceanId = loadId("deepOceanId", "Biome id for Deep Ocean (-1 allocates automatically).");
+        IdConfig.riverId = loadId("riverId", "Biome id for River (-1 allocates automatically).");
+        IdConfig.frozenRiverId = loadId("frozenRiverId", "Biome id for Frozen River (-1 allocates automatically).");
+        IdConfig.mangroveSwampId = loadId(
+            "mangroveSwampId",
+            "Biome id for Mangrove Swamp (-1 allocates automatically).");
+        IdConfig.loyaltyId = loadId("loyaltyId", "Enchantment id for Loyalty (-1 allocates automatically).");
+        IdConfig.impalingId = loadId("impalingId", "Enchantment id for Impaling (-1 allocates automatically).");
+        IdConfig.riptideId = loadId("riptideId", "Enchantment id for Riptide (-1 allocates automatically).");
+        IdConfig.channelingId = loadId("channelingId", "Enchantment id for Channeling (-1 allocates automatically).");
     }
 
-    public static class BlocksConfig {
-
-        @Config.Name("Brighter Water")
-        @Config.Comment("Make water only reduce light level by 1 per Y-level, instead of 3.")
-        public static boolean brighterWater = true;
-
-        @Config.Name("New Water")
-        @Config.Comment("Use the new water rendering in 1.13+.")
-        public static boolean newWaterColors = true;
-
-        @Config.Name("New Water Fog")
-        @Config.Comment("Use the new fog rendering in 1.13+.")
-        public static boolean newWaterFog = true;
+    private static int loadId(String key, String comment) {
+        return configuration.getInt(key, CATEGORY_IDS, -1, -1, 254, comment);
     }
 
-    public static class MiscellaneousConfig {
+    private static void writeValues() {
+        configuration.get(CATEGORY_GENERAL, "playerBlockCollisions", playerBlockCollisions.name())
+            .setValue(playerBlockCollisions.name());
+        configuration.get(CATEGORY_GENERAL, "enableDebugLogging", enableDebugLogging)
+            .setValue(enableDebugLogging);
 
-        @Config.Name("Replenish Air Slowly")
-        @Config.Comment("Replenish air slowly when out of water instead of immediately.")
-        public static boolean slowAirReplenish = false;
+        configuration.get(CATEGORY_MOVEMENT, "noDoubleTapSprinting", MovementConfig.noDoubleTapSprinting)
+            .setValue(MovementConfig.noDoubleTapSprinting);
+        configuration.get(CATEGORY_MOVEMENT, "sidewaysSprinting", MovementConfig.sidewaysSprinting)
+            .setValue(MovementConfig.sidewaysSprinting);
+        configuration.get(CATEGORY_MOVEMENT, "sidewaysSwimming", MovementConfig.sidewaysSwimming)
+            .setValue(MovementConfig.sidewaysSwimming);
+        configuration.get(CATEGORY_MOVEMENT, "enableCrawling", MovementConfig.enableCrawling)
+            .setValue(MovementConfig.enableCrawling);
+        configuration.get(CATEGORY_MOVEMENT, "enableToggleCrawling", MovementConfig.enableToggleCrawling)
+            .setValue(MovementConfig.enableToggleCrawling);
+        configuration.get(CATEGORY_MOVEMENT, "holdToCrawl", MovementConfig.holdToCrawl)
+            .setValue(MovementConfig.holdToCrawl);
+        configuration.get(CATEGORY_MOVEMENT, "newProjectileBehavior", MovementConfig.newProjectileBehavior)
+            .setValue(MovementConfig.newProjectileBehavior);
+        configuration.get(CATEGORY_MOVEMENT, "newClimbingBehavior", MovementConfig.newClimbingBehavior)
+            .setValue(MovementConfig.newClimbingBehavior);
+        configuration.get(CATEGORY_MOVEMENT, "effectsWhileCrawling", MovementConfig.effectsWhileCrawling)
+            .setValue(MovementConfig.effectsWhileCrawling);
 
-        @Config.Name("Sneaking Dismounts Parrots")
-        @Config.Comment("Parrots no longer leave the players shoulders as easily, instead the player needs to press the sneak key.")
-        public static boolean sneakingForParrots = false;
+        configuration.get(CATEGORY_WATER, "brighterWater", BlocksConfig.brighterWater)
+            .setValue(BlocksConfig.brighterWater);
+        configuration.get(CATEGORY_WATER, "newWaterColors", BlocksConfig.newWaterColors)
+            .setValue(BlocksConfig.newWaterColors);
+        configuration.get(CATEGORY_WATER, "newWaterFog", BlocksConfig.newWaterFog)
+            .setValue(BlocksConfig.newWaterFog);
 
-        @Config.Name("Eating Animation")
-        @Config.Comment("Animate eating in third-person view.")
-        public static boolean eatingAnimation = true;
+        configuration.get(CATEGORY_MISCELLANEOUS, "slowAirReplenish", MiscellaneousConfig.slowAirReplenish)
+            .setValue(MiscellaneousConfig.slowAirReplenish);
+        configuration.get(CATEGORY_MISCELLANEOUS, "eatingAnimation", MiscellaneousConfig.eatingAnimation)
+            .setValue(MiscellaneousConfig.eatingAnimation);
+        configuration.get(CATEGORY_MISCELLANEOUS, "bubbleColumns", MiscellaneousConfig.bubbleColumns)
+            .setValue(MiscellaneousConfig.bubbleColumns);
+        configuration.get(CATEGORY_MISCELLANEOUS, "customBiomeWaterColors", MiscellaneousConfig.customBiomeWaterColors)
+            .setValues(MiscellaneousConfig.customBiomeWaterColors);
+        configuration.get(CATEGORY_MISCELLANEOUS, "providerFogBlacklist", MiscellaneousConfig.providerFogBlacklist)
+            .setValues(MiscellaneousConfig.providerFogBlacklist);
+        configuration.get(CATEGORY_MISCELLANEOUS, "floatingItems", MiscellaneousConfig.floatingItems)
+            .setValue(MiscellaneousConfig.floatingItems);
+        configuration.get(CATEGORY_MISCELLANEOUS, "boatId", MiscellaneousConfig.BoatId)
+            .setValue(MiscellaneousConfig.BoatId);
+        configuration.get(CATEGORY_MISCELLANEOUS, "poseId", MiscellaneousConfig.poseId)
+            .setValue(MiscellaneousConfig.poseId);
+        configuration.get(CATEGORY_MISCELLANEOUS, "crawlingId", MiscellaneousConfig.CrawlingId)
+            .setValue(MiscellaneousConfig.CrawlingId);
 
-        @Config.Name("Bubble Columns")
-        @Config.Comment("Enable bubble columns from magma blocks and soul sand.")
-        public static boolean bubbleColumns = true;
+        configuration.get(CATEGORY_OCEAN, "generateOceans", OceanConfig.generateOceans)
+            .setValue(OceanConfig.generateOceans);
+        configuration.get(CATEGORY_OCEAN, "generateCoral", OceanConfig.generateCoral)
+            .setValue(OceanConfig.generateCoral);
+        configuration.get(CATEGORY_OCEAN, "generateKelp", OceanConfig.generateKelp)
+            .setValue(OceanConfig.generateKelp);
+        configuration.get(CATEGORY_OCEAN, "generateSeagrass", OceanConfig.generateSeagrass)
+            .setValue(OceanConfig.generateSeagrass);
+        configuration.get(CATEGORY_OCEAN, "generateMonuments", OceanConfig.generateMonuments)
+            .setValue(OceanConfig.generateMonuments);
+        configuration.get(CATEGORY_OCEAN, "generateOceanRuins", OceanConfig.generateOceanRuins)
+            .setValue(OceanConfig.generateOceanRuins);
+        configuration.get(CATEGORY_OCEAN, "generateMangroveSwamps", OceanConfig.generateMangroveSwamps)
+            .setValue(OceanConfig.generateMangroveSwamps);
+        configuration.get(CATEGORY_OCEAN, "spawnFish", OceanConfig.spawnFish)
+            .setValue(OceanConfig.spawnFish);
+        configuration.get(CATEGORY_OCEAN, "spawnDrowned", OceanConfig.spawnDrowned)
+            .setValue(OceanConfig.spawnDrowned);
+        configuration.get(CATEGORY_OCEAN, "spawnGuardians", OceanConfig.spawnGuardians)
+            .setValue(OceanConfig.spawnGuardians);
+        configuration.get(CATEGORY_OCEAN, "enableTrident", OceanConfig.enableTrident)
+            .setValue(OceanConfig.enableTrident);
+        configuration.get(CATEGORY_OCEAN, "enableConduit", OceanConfig.enableConduit)
+            .setValue(OceanConfig.enableConduit);
+        configuration.get(CATEGORY_OCEAN, "enableMagmaBlock", OceanConfig.enableMagmaBlock)
+            .setValue(OceanConfig.enableMagmaBlock);
+        configuration.get(CATEGORY_OCEAN, "generateUnderwaterMagma", OceanConfig.generateUnderwaterMagma)
+            .setValue(OceanConfig.generateUnderwaterMagma);
 
-        @Config.Name("Custom Biome Water Colors")
-        @Config.Comment("Allows overriding the water and fog colors for a biome. Specify each entry like this (without quotes) - 'modname:biome,color,fogcolor'")
-        public static String[] customBiomeWaterColors = new String[] {};
+        configuration.get(CATEGORY_FLUIDLOG, "enabled", FluidlogConfig.enabled)
+            .setValue(FluidlogConfig.enabled);
+        configuration.get(CATEGORY_FLUIDLOG, "renderWater", FluidlogConfig.renderWater)
+            .setValue(FluidlogConfig.renderWater);
+        configuration.get(CATEGORY_FLUIDLOG, "farmlandHydration", FluidlogConfig.farmlandHydration)
+            .setValue(FluidlogConfig.farmlandHydration);
+        configuration.get(CATEGORY_FLUIDLOG, "extraBlocks", FluidlogConfig.extraBlocks)
+            .setValues(FluidlogConfig.extraBlocks);
 
-        @Config.Name("WorldProvider Fog Blacklist")
-        @Config.Comment("List of WorldProviders in which fog should be disabled.")
-        public static String[] providerFogBlacklist = new String[] {
-            "thebetweenlands.common.world.WorldProviderBetweenlands" };
+        configuration.get(CATEGORY_INTEGRATION, "ae2Integration", IntegrationConfig.ae2Integration)
+            .setValue(IntegrationConfig.ae2Integration);
+        configuration.get(CATEGORY_INTEGRATION, "morphIntegration", IntegrationConfig.morphIntegration)
+            .setValue(IntegrationConfig.morphIntegration);
+        configuration.get(CATEGORY_INTEGRATION, "hatsIntegration", IntegrationConfig.hatsIntegration)
+            .setValue(IntegrationConfig.hatsIntegration);
+        configuration.get(CATEGORY_INTEGRATION, "efrIntegration", IntegrationConfig.efrIntegration)
+            .setValue(IntegrationConfig.efrIntegration);
 
-        @Config.Name("Floating Items")
-        @Config.Comment("Whether or not items should float in water like in 1.13+.")
-        public static boolean floatingItems = true;
-
-        @Config.Name("Boat ID")
-        @Config.Comment("Change the Boat datawatchers ID.")
-        public static int BoatId = 29;
-
-        @Config.Name("Pose ID")
-        @Config.Comment("Change the pose datawatchers ID.")
-        public static int poseId = 30;
-
-        @Config.Name("Crawling ID")
-        @Config.Comment("Change the Crawling datawatchers ID.")
-        public static int CrawlingId = 31;
-
+        saveId("warmOceanId", IdConfig.warmOceanId);
+        saveId("lukewarmOceanId", IdConfig.lukewarmOceanId);
+        saveId("coldOceanId", IdConfig.coldOceanId);
+        saveId("frozenOceanId", IdConfig.frozenOceanId);
+        saveId("deepWarmOceanId", IdConfig.deepWarmOceanId);
+        saveId("deepLukewarmOceanId", IdConfig.deepLukewarmOceanId);
+        saveId("deepColdOceanId", IdConfig.deepColdOceanId);
+        saveId("deepFrozenOceanId", IdConfig.deepFrozenOceanId);
+        saveId("oceanId", IdConfig.oceanId);
+        saveId("deepOceanId", IdConfig.deepOceanId);
+        saveId("riverId", IdConfig.riverId);
+        saveId("frozenRiverId", IdConfig.frozenRiverId);
+        saveId("mangroveSwampId", IdConfig.mangroveSwampId);
+        saveId("loyaltyId", IdConfig.loyaltyId);
+        saveId("impalingId", IdConfig.impalingId);
+        saveId("riptideId", IdConfig.riptideId);
+        saveId("channelingId", IdConfig.channelingId);
     }
 
-    public static class IntegrationConfig {
-
-        // private static final String COMPAT_DESCRIPTION = "Only applies when the mod is installed. Disable when there
-        // are issues with the mod.";
-
-        @Config.Name("Applied Energistics 2 Integration")
-        // @Config.Comment(COMPAT_DESCRIPTION)
-        @Config.RequiresMcRestart
-        public static boolean ae2Integration = true;
-
-        @Config.Name("Morph Integration")
-        // @Config.Comment(COMPAT_DESCRIPTION)
-        public static boolean morphIntegration = true;
-
-        @Config.Name("Hats Integration")
-        // @Config.Comment(COMPAT_DESCRIPTION)
-        @Config.RequiresMcRestart
-        public static boolean hatsIntegration = true;
-
-        @Config.Name("EFR Integration")
-        // @Config.Comment(COMPAT_DESCRIPTION)
-        @Config.RequiresMcRestart
-        public static boolean efrIntegration = true;
+    private static void saveId(String key, int value) {
+        configuration.get(CATEGORY_IDS, key, value)
+            .setValue(value);
     }
 
-    @SuppressWarnings("unused")
-    @SubscribeEvent
-    public static void onConfigChanged(final ConfigChangedEvent.OnConfigChangedEvent evt) {
-
-        // if (evt.modID.equals(AquaAcrobatics.MODID)) {
-        //
-        // ConfigManager.sync(AquaAcrobatics.MODID, Config.Type.INSTANCE);
-        // }
-        BiomeWaterFogColors.recomputeColors();
-        FogHandler.recomputeBlacklist();
-        com.marrybye.aquaacrobatics.common.fluid.FluidlogManager.resetExtras();
-    }
-
-    @SuppressWarnings("unused")
     public enum PlayerBlockCollisions {
-
         STANDARD,
         APPROXIMATE,
         EXACT
     }
 
+    public static final class MovementConfig {
+
+        public static boolean noDoubleTapSprinting = false;
+        public static boolean sidewaysSprinting = false;
+        public static boolean sidewaysSwimming = false;
+        public static boolean enableCrawling = true;
+        public static boolean enableToggleCrawling = true;
+        public static boolean holdToCrawl = false;
+        public static boolean newProjectileBehavior = false;
+        public static boolean newClimbingBehavior = false;
+        public static boolean effectsWhileCrawling = true;
+
+        private MovementConfig() {}
+    }
+
+    public static final class BlocksConfig {
+
+        public static boolean brighterWater = true;
+        public static boolean newWaterColors = true;
+        public static boolean newWaterFog = true;
+
+        private BlocksConfig() {}
+    }
+
+    public static final class MiscellaneousConfig {
+
+        public static boolean slowAirReplenish = true;
+        public static boolean eatingAnimation = true;
+        public static boolean bubbleColumns = true;
+        public static String[] customBiomeWaterColors = new String[0];
+        public static String[] providerFogBlacklist = new String[] {
+            "thebetweenlands.common.world.WorldProviderBetweenlands" };
+        public static boolean floatingItems = true;
+        public static int BoatId = 29;
+        public static int poseId = 30;
+        public static int CrawlingId = 31;
+
+        private MiscellaneousConfig() {}
+    }
+
+    public static final class OceanConfig {
+
+        public static boolean generateOceans = true;
+        public static boolean generateCoral = true;
+        public static boolean generateKelp = true;
+        public static boolean generateSeagrass = true;
+        public static boolean generateMonuments = true;
+        public static boolean generateOceanRuins = true;
+        public static boolean generateMangroveSwamps = true;
+        public static boolean spawnFish = true;
+        public static boolean spawnDrowned = true;
+        public static boolean spawnGuardians = true;
+        public static boolean enableTrident = true;
+        public static boolean enableConduit = true;
+        public static boolean enableMagmaBlock = true;
+        public static boolean generateUnderwaterMagma = true;
+
+        private OceanConfig() {}
+    }
+
+    public static final class FluidlogConfig {
+
+        public static boolean enabled = true;
+        public static boolean renderWater = true;
+        public static boolean farmlandHydration = true;
+        public static String[] extraBlocks = new String[0];
+
+        private FluidlogConfig() {}
+    }
+
+    public static final class IntegrationConfig {
+
+        public static boolean ae2Integration = true;
+        public static boolean morphIntegration = true;
+        public static boolean hatsIntegration = true;
+        public static boolean efrIntegration = true;
+
+        private IntegrationConfig() {}
+    }
+
+    /**
+     * Explicit registry ids. -1 lets the mod allocate a free id once and write the chosen value back so saves and
+     * multiplayer sessions keep the same ids when the modpack changes.
+     */
+    public static final class IdConfig {
+
+        public static int warmOceanId = -1;
+        public static int lukewarmOceanId = -1;
+        public static int coldOceanId = -1;
+        public static int frozenOceanId = -1;
+        public static int deepWarmOceanId = -1;
+        public static int deepLukewarmOceanId = -1;
+        public static int deepColdOceanId = -1;
+        public static int deepFrozenOceanId = -1;
+        public static int oceanId = -1;
+        public static int deepOceanId = -1;
+        public static int riverId = -1;
+        public static int frozenRiverId = -1;
+        public static int mangroveSwampId = -1;
+        public static int loyaltyId = -1;
+        public static int impalingId = -1;
+        public static int riptideId = -1;
+        public static int channelingId = -1;
+
+        private IdConfig() {}
+    }
 }

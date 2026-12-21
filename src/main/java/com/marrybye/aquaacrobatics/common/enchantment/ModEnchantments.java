@@ -7,7 +7,9 @@ import net.minecraft.entity.passive.EntityWaterMob;
 import net.minecraft.item.ItemStack;
 
 import com.marrybye.aquaacrobatics.AquaAcrobatics;
-import com.marrybye.aquaacrobatics.common.entity.EntityDrowned;
+import com.marrybye.aquaacrobatics.common.entity.EntityAquaFish;
+import com.marrybye.aquaacrobatics.common.entity.EntityGuardian;
+import com.marrybye.aquaacrobatics.config.ConfigHandler;
 
 public final class ModEnchantments {
 
@@ -22,11 +24,18 @@ public final class ModEnchantments {
 
     public static void init() {
         if (initialised) return;
-        int[] ids = findFreeIds(4);
+        int[] requested = { ConfigHandler.IdConfig.loyaltyId, ConfigHandler.IdConfig.impalingId,
+            ConfigHandler.IdConfig.riptideId, ConfigHandler.IdConfig.channelingId };
+        int[] ids = allocateIds(requested);
         if (ids == null) {
             AquaAcrobatics.LOGGER.error("Not enough free enchantment ids for the trident enchantments.");
             return;
         }
+        ConfigHandler.IdConfig.loyaltyId = ids[0];
+        ConfigHandler.IdConfig.impalingId = ids[1];
+        ConfigHandler.IdConfig.riptideId = ids[2];
+        ConfigHandler.IdConfig.channelingId = ids[3];
+        ConfigHandler.save();
 
         // Costs and weights match the modern enchantment data files.
         loyalty = new EnchantmentTrident(ids[0], 5, "aquaacrobatics.loyalty", 3, 12, 7, 50, 0);
@@ -47,16 +56,47 @@ public final class ModEnchantments {
         initialised = true;
     }
 
-    private static int[] findFreeIds(int count) {
+    private static int[] allocateIds(int[] requested) {
+        int count = requested.length;
         int[] ids = new int[count];
-        int found = 0;
-        for (int id = 128; id < Enchantment.enchantmentsList.length && found < count; id++) {
-            if (Enchantment.enchantmentsList[id] == null) ids[found++] = id;
+        boolean[] used = new boolean[Enchantment.enchantmentsList.length];
+        for (int i = 0; i < count; i++) {
+            ids[i] = -1;
+            int candidate = requested[i];
+            if (candidate >= 0) {
+                if (candidate < Enchantment.enchantmentsList.length && Enchantment.enchantmentsList[candidate] == null
+                    && !used[candidate]) {
+                    ids[i] = candidate;
+                    used[candidate] = true;
+                } else {
+                    AquaAcrobatics.LOGGER.warn(
+                        "Configured enchantment id {} is invalid or already used; allocating a free id instead.",
+                        candidate);
+                }
+            }
         }
-        for (int id = 63; id < 128 && found < count; id++) {
-            if (Enchantment.enchantmentsList[id] == null) ids[found++] = id;
+        for (int i = 0; i < count; i++) {
+            if (ids[i] >= 0) continue;
+            int free = findFreeId(used);
+            if (free < 0) return null;
+            ids[i] = free;
+            used[free] = true;
         }
-        return found == count ? ids : null;
+        return ids;
+    }
+
+    private static int findFreeId(boolean[] used) {
+        int[][] ranges = { { 128, Enchantment.enchantmentsList.length }, { 63, 128 } };
+        for (int[] range : ranges) {
+            for (int id = range[0]; id < range[1]; id++) {
+                if (id >= 0 && id < Enchantment.enchantmentsList.length
+                    && !used[id]
+                    && Enchantment.enchantmentsList[id] == null) {
+                    return id;
+                }
+            }
+        }
+        return -1;
     }
 
     public static int level(Enchantment enchantment, ItemStack stack) {
@@ -81,14 +121,12 @@ public final class ModEnchantments {
     }
 
     /**
-     * 1.13's {@code #minecraft:sensitive_to_impaling} covers water mobs and drowned. 1.7.10 has no entity tags, so
-     * the two useful base classes stand in for the tag.
+     * 26.4's {@code #minecraft:aquatic} (the only entry in {@code #minecraft:sensitive_to_impaling}) covers water
+     * mobs, fish and guardians, but not drowned. 1.7.10 has no entity tags, so the matching mod and vanilla classes
+     * stand in for the tag.
      */
     public static boolean isAquatic(Entity entity) {
-        return entity instanceof EntityWaterMob || entity instanceof EntityDrowned;
+        return entity instanceof EntityWaterMob || entity instanceof EntityAquaFish || entity instanceof EntityGuardian;
     }
 
-    public static boolean isInitialised() {
-        return initialised;
-    }
 }

@@ -80,9 +80,6 @@ public final class WaterCellRenderer {
             int level = getWaterLevel(access, cx, y, cz);
             if (level >= 0) {
                 if (level >= 8 || level == 0) {
-                    height += SOURCE_WEIGHT;
-                    weight += 11;
-                } else {
                     height += BlockLiquid.getLiquidHeightPercent(level) * 10.0F;
                     weight += 10;
                 }
@@ -137,7 +134,7 @@ public final class WaterCellRenderer {
         if (selfLevel < 0) return false;
 
         Block self = access.getBlock(x, y, z);
-        if (self instanceof IWaterCellBlock
+        if (self.getMaterial() == Material.water && self instanceof IWaterCellBlock
             && !(self instanceof com.marrybye.aquaacrobatics.common.block.BlockBubbleColumn)
             && !hasRealWaterNeighbour(access, x, y, z)) {
             return false;
@@ -159,7 +156,9 @@ public final class WaterCellRenderer {
         double height10 = getWaterHeight(access, x + 1, y, z) - FACE_EPSILON;
         if (Math.max(Math.max(height00, height01), Math.max(height11, height10)) <= FACE_EPSILON) return false;
 
-        int color = Blocks.water.colorMultiplier(access, x, y, z);
+        int color = com.marrybye.aquaacrobatics.config.ConfigHandler.BlocksConfig.newWaterColors
+            ? com.marrybye.aquaacrobatics.biome.BiomeWaterFogColors.getBlendedWaterColor(access, x, y, z)
+            : Blocks.water.colorMultiplier(access, x, y, z);
         float red = ((color >> 16) & 255) / 255.0F;
         float green = ((color >> 8) & 255) / 255.0F;
         float blue = (color & 255) / 255.0F;
@@ -167,21 +166,25 @@ public final class WaterCellRenderer {
         IIcon flowIcon = Blocks.water.getIcon(2, selfLevel);
         double flowAngle = FluidlogManager.getFlowAngle(access, x, y, z);
 
-        // Waterlogged leaves are full 1x1 cutout cubes: inset the water volume slightly inside the leaf faces so
-        // leaf pixels cleanly win the depth test and water only shows through the cutout gaps (no solid blue walls).
-        boolean isLeaves = self instanceof net.minecraft.block.BlockLeavesBase;
-        double sideInset = isLeaves ? 0.002D : 0.0D;
+        // Waterlogged leaves are full 1x1 cutout cubes and piston parts touch the cell boundary with a partial
+        // solid face: inset the water volume slightly inside those faces so the solid/cutout geometry wins the depth
+        // test and water only shows in the empty/cutout gaps (no blue water walls over solid faces).
+        boolean insetVolume = self instanceof net.minecraft.block.BlockLeavesBase
+            || self instanceof net.minecraft.block.BlockPistonBase
+            || self instanceof net.minecraft.block.BlockPistonExtension
+            || self instanceof net.minecraft.block.BlockPistonMoving;
+        double sideInset = insetVolume ? 0.002D : 0.0D;
 
         double x0 = x + sideInset;
         double x1 = x + 1.0D - sideInset;
         double z0 = z + sideInset;
         double z1 = z + 1.0D - sideInset;
-        double maxTop = isLeaves ? y + 1.0D - sideInset : y + 1.0D;
+        double maxTop = insetVolume ? y + 1.0D - sideInset : y + 1.0D;
         double yTop0 = Math.min(maxTop, y + height00);
         double yTop1 = Math.min(maxTop, y + height01);
         double yTop2 = Math.min(maxTop, y + height11);
         double yTop3 = Math.min(maxTop, y + height10);
-        double yBottom = y + (isLeaves ? sideInset : FACE_EPSILON);
+        double yBottom = y + (insetVolume ? sideInset : FACE_EPSILON);
 
         boolean rendered = false;
 
@@ -282,14 +285,18 @@ public final class WaterCellRenderer {
     private static void addSide(Tessellator tessellator, IIcon flowIcon, IIcon stillIcon, double xLeft, double yTopLeft,
         double zLeft, double xRight, double yTopRight, double zRight, double yBottom) {
         IIcon icon = flowIcon == null ? stillIcon : flowIcon;
-        double minU = icon.getMinU();
-        double maxU = icon.getMaxU();
-        double minV = icon.getMinV();
-        double maxV = icon.getMaxV();
-        tessellator.addVertexWithUV(xLeft, yBottom, zLeft, minU, maxV);
-        tessellator.addVertexWithUV(xLeft, yTopLeft, zLeft, minU, minV);
-        tessellator.addVertexWithUV(xRight, yTopRight, zRight, maxU, minV);
-        tessellator.addVertexWithUV(xRight, yBottom, zRight, maxU, maxV);
+        double baseY = Math.floor(yBottom);
+        double leftHeight = Math.max(0.0D, Math.min(1.0D, yTopLeft - baseY));
+        double rightHeight = Math.max(0.0D, Math.min(1.0D, yTopRight - baseY));
+        double leftU = icon.getInterpolatedU(0.0D);
+        double rightU = icon.getInterpolatedU(8.0D);
+        double bottomV = icon.getInterpolatedV(8.0D);
+        double leftV = icon.getInterpolatedV((1.0D - leftHeight) * 16.0D * 0.5D);
+        double rightV = icon.getInterpolatedV((1.0D - rightHeight) * 16.0D * 0.5D);
+        tessellator.addVertexWithUV(xLeft, yBottom, zLeft, leftU, bottomV);
+        tessellator.addVertexWithUV(xLeft, yTopLeft, zLeft, leftU, leftV);
+        tessellator.addVertexWithUV(xRight, yTopRight, zRight, rightU, rightV);
+        tessellator.addVertexWithUV(xRight, yBottom, zRight, rightU, bottomV);
     }
 
     /**
@@ -332,7 +339,7 @@ public final class WaterCellRenderer {
             int ny = y + (side == 2 ? -1 : side == 3 ? 1 : 0);
             int nz = z + (side == 4 ? -1 : side == 5 ? 1 : 0);
             Block block = access.getBlock(nx, ny, nz);
-            if (block.getMaterial() == Material.water && !(block instanceof IWaterCellBlock)) return true;
+            if (block.getMaterial() == Material.water) return true;
             if (FluidlogManager.getWaterLevel(access, nx, ny, nz) >= 0) return true;
         }
         return false;

@@ -1,6 +1,7 @@
 package com.marrybye.aquaacrobatics.common.entity;
 
 import java.util.List;
+import java.util.UUID;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
@@ -14,11 +15,13 @@ import net.minecraft.entity.ai.EntityAILookIdle;
 import net.minecraft.entity.ai.EntityAINearestAttackableTarget;
 import net.minecraft.entity.ai.EntityAIWander;
 import net.minecraft.entity.ai.EntityAIWatchClosest;
+import net.minecraft.entity.ai.attributes.AttributeModifier;
 import net.minecraft.entity.monster.EntityMob;
 import net.minecraft.entity.passive.EntityVillager;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.EnumDifficulty;
@@ -27,7 +30,9 @@ import net.minecraft.world.biome.BiomeGenBase;
 
 import com.marrybye.aquaacrobatics.common.entity.ai.EntityAIDrownedTridentAttack;
 import com.marrybye.aquaacrobatics.common.item.ModItems;
+import com.marrybye.aquaacrobatics.common.util.LineOfSightHelper;
 import com.marrybye.aquaacrobatics.common.world.AquaBiomes;
+import com.marrybye.aquaacrobatics.common.world.OceanBlockPlacer;
 import com.marrybye.aquaacrobatics.config.ConfigHandler;
 
 /**
@@ -40,8 +45,20 @@ public class EntityDrowned extends EntityMob {
     private static final int DATA_CHARGING_TRIDENT = 20;
     private static final int DATA_SWIMMING = 21;
     private static final int DATA_AGGRESSIVE = 22;
+    private static final int DATA_BABY = 23;
+    private static final UUID BABY_SPEED_BOOST_ID = UUID.fromString("B9766B59-9566-4402-BC1F-2EE2A276D836");
+    private static final AttributeModifier BABY_SPEED_BOOST = new AttributeModifier(
+        BABY_SPEED_BOOST_ID,
+        "Baby drowned speed boost",
+        0.5D,
+        1);
 
     private boolean searchingForLand;
+    private boolean beachSeeking;
+    private boolean hasSeekTarget;
+    private double seekX;
+    private double seekY;
+    private double seekZ;
     private float swimAmount;
     private float swimAmountO;
 
@@ -50,18 +67,22 @@ public class EntityDrowned extends EntityMob {
         this.stepHeight = 1.0F;
         setSize(0.6F, 1.95F);
         getNavigator().setAvoidsWater(false);
-        getNavigator().setCanSwim(false);
+        // Allow the land navigator to path through shallow water to the shore (DrownedGoToBeach/SwimUp); open-ocean
+        // travel still uses the cheap custom swim steering below instead of 3D pathfinding.
+        getNavigator().setCanSwim(true);
 
         this.tasks.addTask(1, new EntityAIDrownedGoToWater(this, 1.0D));
         this.tasks.addTask(2, new EntityAIDrownedTridentAttack(this, 1.0D, 40, 10.0F));
         this.tasks.addTask(3, new EntityAIDrownedMeleeAttack(this, 1.0D));
+        this.tasks.addTask(5, new EntityAIDrownedGoToBeach(this, 1.0D));
+        this.tasks.addTask(6, new EntityAIDrownedSwimUp(this, 1.0D));
         this.tasks.addTask(7, new EntityAIDrownedWander(this, 1.0D));
         this.tasks.addTask(8, new EntityAIWatchClosest(this, EntityPlayer.class, 8.0F));
         this.tasks.addTask(9, new EntityAILookIdle(this));
 
         this.targetTasks.addTask(1, new EntityAIHurtByTarget(this, true));
         this.targetTasks.addTask(2, new EntityAIDrownedNearestTarget(this));
-        this.targetTasks.addTask(3, new EntityAINearestAttackableTarget(this, EntityVillager.class, 20, false));
+        this.targetTasks.addTask(3, new EntityAIDrownedNearestVillager(this));
     }
 
     @Override
@@ -87,6 +108,60 @@ public class EntityDrowned extends EntityMob {
         this.dataWatcher.addObject(DATA_CHARGING_TRIDENT, (byte) 0);
         this.dataWatcher.addObject(DATA_SWIMMING, (byte) 0);
         this.dataWatcher.addObject(DATA_AGGRESSIVE, (byte) 0);
+        this.dataWatcher.addObject(DATA_BABY, (byte) 0);
+    }
+
+    public boolean isChild() {
+        return this.dataWatcher.getWatchableObjectByte(DATA_BABY) != 0;
+    }
+
+    public void setChild(boolean baby) {
+        this.dataWatcher.updateObject(DATA_BABY, (byte) (baby ? 1 : 0));
+        if (this.worldObj != null && !this.worldObj.isRemote) {
+            net.minecraft.entity.ai.attributes.IAttributeInstance speed = this
+                .getEntityAttribute(SharedMonsterAttributes.movementSpeed);
+            speed.removeModifier(BABY_SPEED_BOOST);
+            if (baby) {
+                speed.applyModifier(BABY_SPEED_BOOST);
+            }
+        }
+        this.setSize(baby ? 0.49F : 0.6F, baby ? 0.98F : 1.95F);
+    }
+
+    @Override
+    public float getEyeHeight() {
+        return this.isChild() ? 0.775F : super.getEyeHeight();
+    }
+
+    public boolean isSearchingForLand() {
+        return this.searchingForLand;
+    }
+
+    public void setSearchingForLand(boolean searchingForLand) {
+        this.searchingForLand = searchingForLand;
+    }
+
+    public boolean isBeachSeeking() {
+        return this.beachSeeking;
+    }
+
+    public void setBeachSeeking(boolean beachSeeking) {
+        this.beachSeeking = beachSeeking;
+    }
+
+    public boolean hasSeekTarget() {
+        return this.hasSeekTarget;
+    }
+
+    public void setSeekTarget(double x, double y, double z) {
+        this.seekX = x;
+        this.seekY = y;
+        this.seekZ = z;
+        this.hasSeekTarget = true;
+    }
+
+    public void clearSeekTarget() {
+        this.hasSeekTarget = false;
     }
 
     public boolean isChargingTrident() {
@@ -129,7 +204,7 @@ public class EntityDrowned extends EntityMob {
     }
 
     public boolean wantsToSwim() {
-        if (this.searchingForLand) return true;
+        if (this.searchingForLand || this.beachSeeking) return true;
         EntityLivingBase target = getAttackTarget();
         return target != null && target.isInWater();
     }
@@ -137,6 +212,9 @@ public class EntityDrowned extends EntityMob {
     @Override
     public IEntityLivingData onSpawnWithEgg(IEntityLivingData data) {
         data = super.onSpawnWithEgg(data);
+        if (this.rand.nextFloat() < 0.05F) {
+            this.setChild(true);
+        }
         // Exact 26.4 Drowned.populateDefaultEquipmentSlots: 10% weapon (10/16 trident = 6.25%, 6/16 fishing rod =
         // 3.75%), plus 3% nautilus shell if unarmed (guaranteed drop).
         if (this.rand.nextFloat() > 0.9F) {
@@ -207,6 +285,13 @@ public class EntityDrowned extends EntityMob {
     @Override
     public void onEntityUpdate() {
         super.onEntityUpdate();
+        if (this.worldObj != null && this.worldObj.isRemote) {
+            float targetWidth = this.isChild() ? 0.49F : 0.6F;
+            float targetHeight = this.isChild() ? 0.98F : 1.95F;
+            if (this.width != targetWidth || this.height != targetHeight) {
+                this.setSize(targetWidth, targetHeight);
+            }
+        }
         if (isInWater()) setAir(300);
         this.swimAmountO = this.swimAmount;
         if (isSwimmingPose()) {
@@ -243,46 +328,93 @@ public class EntityDrowned extends EntityMob {
 
             // Exact 26.4 DrownedMoveControl: steady underwater swimming (~0.14 b/tick terminal speed, never
             // teleporting), matching Drowned.travelInWater (0.9 drag).
-            if (shouldSwim && target != null && target.isEntityAlive()) {
-                double dx = target.posX - this.posX;
-                double dy = (target.posY + target.height * 0.5D) - (this.posY + this.height * 0.5D);
-                double dz = target.posZ - this.posZ;
-                double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                if (dist > 0.5D) {
-                    float yaw = (float) (Math.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
-                    this.rotationYaw = limitAngle(this.rotationYaw, yaw, 90.0F);
-                    this.renderYawOffset = this.rotationYaw;
-                    double horiz = Math.sqrt(dx * dx + dz * dz);
-                    float targetPitch = (float) -(Math.atan2(dy, horiz) * 180.0D / Math.PI);
-                    this.rotationPitch = limitAngle(
-                        this.rotationPitch,
-                        MathHelper.clamp_float(targetPitch, -45.0F, 45.0F),
-                        10.0F);
+            if (shouldSwim) {
+                boolean hasDestination = false;
+                double destX = 0.0D;
+                double destY = 0.0D;
+                double destZ = 0.0D;
+                if (target != null && target.isEntityAlive()) {
+                    destX = target.posX;
+                    destY = target.posY + target.height * 0.5D;
+                    destZ = target.posZ;
+                    hasDestination = true;
+                } else if (this.hasSeekTarget) {
+                    destX = this.seekX;
+                    destY = this.seekY;
+                    destZ = this.seekZ;
+                    hasDestination = true;
+                }
+                if (hasDestination) {
+                    double dx = destX - this.posX;
+                    double dy = destY - (this.posY + this.height * 0.5D);
+                    double dz = destZ - this.posZ;
+                    double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    if (dist > 0.5D) {
+                        float yaw = (float) (Math.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
+                        this.rotationYaw = limitAngle(this.rotationYaw, yaw, 90.0F);
+                        this.renderYawOffset = this.rotationYaw;
+                        double horiz = Math.sqrt(dx * dx + dz * dz);
+                        float targetPitch = (float) -(Math.atan2(dy, horiz) * 180.0D / Math.PI);
+                        this.rotationPitch = limitAngle(
+                            this.rotationPitch,
+                            MathHelper.clamp_float(targetPitch, -45.0F, 45.0F),
+                            10.0F);
 
-                    boolean holdDistance = hasTrident() && dist < 7.0D && hasWaterLineOfSight(target);
-                    if (!holdDistance) {
-                        double horizAccel = 0.014D;
-                        double vertAccel = 0.020D;
-                        this.motionX += (dx / dist) * horizAccel;
-                        this.motionY += (dy / dist) * vertAccel;
-                        this.motionZ += (dz / dist) * horizAccel;
-                    } else {
-                        this.motionY += MathHelper.clamp_double(dy * 0.012D, -0.025D, 0.025D);
+                        boolean holdDistance = target != null && hasTrident()
+                            && dist < 7.0D
+                            && hasWaterLineOfSight(target);
+                        if (!holdDistance) {
+                            double horizAccel = 0.014D;
+                            double vertAccel = 0.020D;
+                            this.motionX += (dx / dist) * horizAccel;
+                            this.motionY += (dy / dist) * vertAccel;
+                            this.motionZ += (dz / dist) * horizAccel;
+                        } else {
+                            this.motionY += MathHelper.clamp_double(dy * 0.012D, -0.025D, 0.025D);
+                        }
+                        // Clamp peak underwater speed to authentic 26.4 Drowned swimming speed (~0.18 b/tick).
+                        double spdSq = this.motionX * this.motionX + this.motionY * this.motionY
+                            + this.motionZ * this.motionZ;
+                        if (spdSq > 0.18D * 0.18D) {
+                            double scale = 0.18D / Math.sqrt(spdSq);
+                            this.motionX *= scale;
+                            this.motionY *= scale;
+                            this.motionZ *= scale;
+                        }
+                    } else if (this.beachSeeking) {
+                        // Reached the shore waypoint from underwater; the goal switches to land navigation.
                     }
-                    // Clamp peak underwater speed to authentic 26.4 Drowned swimming speed (~0.18 b/tick).
-                    double spdSq = this.motionX * this.motionX + this.motionY * this.motionY
-                        + this.motionZ * this.motionZ;
-                    if (spdSq > 0.18D * 0.18D) {
-                        double scale = 0.18D / Math.sqrt(spdSq);
-                        this.motionX *= scale;
-                        this.motionY *= scale;
-                        this.motionZ *= scale;
-                    }
+                } else if (this.beachSeeking && this.posY < OceanBlockPlacer.seaLevel(this.worldObj) - 0.5D) {
+                    // Navigation path target is above the current depth: swim gently upward while the navigator
+                    // steers horizontally.
+                    this.motionY += 0.006D;
                 }
             }
         }
 
         super.onLivingUpdate();
+    }
+
+    /**
+     * 1.7.10 mobs do not have the player's water ledge hop. When a Drowned bumps into a shore block with two blocks of
+     * free space above it, push up and forward so it can climb onto the beach and follow targets onto land.
+     */
+    private void tryClimbOutOfWater() {
+        float yawRad = this.rotationYaw * (float) Math.PI / 180.0F;
+        double forwardX = -MathHelper.sin(yawRad);
+        double forwardZ = MathHelper.cos(yawRad);
+        int frontX = MathHelper.floor_double(this.posX + forwardX * 0.6D);
+        int frontZ = MathHelper.floor_double(this.posZ + forwardZ * 0.6D);
+        int feetY = MathHelper.floor_double(this.boundingBox.minY + 0.1D);
+        Block ledge = this.worldObj.getBlock(frontX, feetY, frontZ);
+        Block above1 = this.worldObj.getBlock(frontX, feetY + 1, frontZ);
+        Block above2 = this.worldObj.getBlock(frontX, feetY + 2, frontZ);
+        if (ledge.getCollisionBoundingBoxFromPool(this.worldObj, frontX, feetY, frontZ) == null) return;
+        if (above1.getCollisionBoundingBoxFromPool(this.worldObj, frontX, feetY + 1, frontZ) != null) return;
+        if (above2.getCollisionBoundingBoxFromPool(this.worldObj, frontX, feetY + 2, frontZ) != null) return;
+        this.motionY = Math.max(this.motionY, 0.35D);
+        this.motionX += forwardX * 0.08D;
+        this.motionZ += forwardZ * 0.08D;
     }
 
     private static float limitAngle(float current, float target, float maxDelta) {
@@ -323,10 +455,9 @@ public class EntityDrowned extends EntityMob {
                 this.motionY *= 0.8D;
                 this.motionZ *= 0.8D;
                 this.motionY -= 0.02D;
-                if (this.isCollidedHorizontally
-                    && isOffsetPositionInLiquid(this.motionX, this.motionY + 0.6D, this.motionZ)) {
-                    this.motionY = 0.25D;
-                }
+            }
+            if (this.isCollidedHorizontally) {
+                this.tryClimbOutOfWater();
             }
             // Update limb swing smoothly underwater.
             this.prevLimbSwingAmount = this.limbSwingAmount;
@@ -343,7 +474,7 @@ public class EntityDrowned extends EntityMob {
 
     @Override
     public boolean getCanSpawnHere() {
-        if (ConfigHandler.oceanConfig != null && !ConfigHandler.oceanConfig.spawnDrowned) return false;
+        if (!ConfigHandler.OceanConfig.spawnDrowned) return false;
         if (this.worldObj.difficultySetting == EnumDifficulty.PEACEFUL) return false;
         int x = MathHelper.floor_double(this.posX);
         int y = MathHelper.floor_double(this.posY);
@@ -357,7 +488,7 @@ public class EntityDrowned extends EntityMob {
         boolean isOcean = AquaBiomes.isOcean(biome);
         if (!isOcean && !isRiver) return false;
         if (isOcean && !isRiver && y >= 58) return false;
-        if (this.worldObj.getBlockLightValue(x, y, z) > 7) return false;
+        if (OceanSpawnHandler.getSpawnLight(this.worldObj, x, y, z) > 7) return false;
         if (this.worldObj.getEntitiesWithinAABB(EntityDrowned.class, this.boundingBox.expand(20.0D, 20.0D, 20.0D))
             .size() >= 3) {
             return false;
@@ -367,7 +498,7 @@ public class EntityDrowned extends EntityMob {
 
     @Override
     protected void dropFewItems(boolean hitByPlayer, int looting) {
-        int flesh = this.rand.nextInt(3) + looting;
+        int flesh = this.rand.nextInt(3) + (looting > 0 ? this.rand.nextInt(looting + 1) : 0);
         for (int i = 0; i < flesh; i++) dropItem(Items.rotten_flesh, 1);
         if (this.rand.nextFloat() < 0.05F + looting * 0.01F) {
             dropItem(Items.gold_ingot, 1);
@@ -384,28 +515,231 @@ public class EntityDrowned extends EntityMob {
         return true;
     }
 
-    /** Line-of-sight check that ignores underwater plants (kelp, seagrass, coral) and bubble columns. */
+    @Override
+    public void writeEntityToNBT(NBTTagCompound tag) {
+        super.writeEntityToNBT(tag);
+        tag.setBoolean("IsBaby", this.isChild());
+    }
+
+    @Override
+    public void readEntityFromNBT(NBTTagCompound tag) {
+        super.readEntityFromNBT(tag);
+        if (tag.getBoolean("IsBaby")) {
+            this.setChild(true);
+        }
+    }
+
+    /**
+     * Collider line-of-sight check: ray traces against real collision shapes so solid blocks (glass, fences, slabs)
+     * block while water, kelp, seagrass, coral plants and bubble columns do not.
+     */
     public boolean hasWaterLineOfSight(EntityLivingBase target) {
         if (target == null) return false;
-        double x0 = this.posX;
-        double y0 = this.posY + getEyeHeight();
-        double z0 = this.posZ;
-        double dx = target.posX - x0;
-        double dy = (target.posY + target.height * 0.5D) - y0;
-        double dz = target.posZ - z0;
-        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        int steps = Math.max(1, (int) Math.ceil(dist * 2.0D));
-        for (int i = 1; i < steps; i++) {
-            double t = (double) i / (double) steps;
-            int bx = MathHelper.floor_double(x0 + dx * t);
-            int by = MathHelper.floor_double(y0 + dy * t);
-            int bz = MathHelper.floor_double(z0 + dz * t);
-            if (this.worldObj.getBlock(bx, by, bz)
-                .isOpaqueCube()) {
-                return false;
+        return LineOfSightHelper
+            .hasColliderSight(this.worldObj, this.posX, this.posY + this.getEyeHeight(), this.posZ, target);
+    }
+
+    /** 26.4 {@code DrownedGoToBeachGoal}: at night, navigate from shallow water onto the nearest shore block. */
+    private static final class EntityAIDrownedGoToBeach extends EntityAIBase {
+
+        private final EntityDrowned drowned;
+        private final double speed;
+        private int targetX;
+        private int targetY;
+        private int targetZ;
+        private int repathCooldown;
+        private int tryTicks;
+
+        EntityAIDrownedGoToBeach(EntityDrowned drowned, double speed) {
+            this.drowned = drowned;
+            this.speed = speed;
+            setMutexBits(1);
+        }
+
+        @Override
+        public boolean shouldExecute() {
+            if (this.drowned.worldObj.isDaytime()) return false;
+            if (!this.drowned.isInWater()) return false;
+            int seaLevel = OceanBlockPlacer.seaLevel(this.drowned.worldObj);
+            if (this.drowned.posY < seaLevel - 3.0D) return false;
+            return this.findBeach();
+        }
+
+        private boolean findBeach() {
+            int x = MathHelper.floor_double(this.drowned.posX);
+            int y = MathHelper.floor_double(this.drowned.posY);
+            int z = MathHelper.floor_double(this.drowned.posZ);
+            World world = this.drowned.worldObj;
+            for (int attempt = 0; attempt < 48; attempt++) {
+                int tx = x + this.drowned.rand.nextInt(17) - 8;
+                int tz = z + this.drowned.rand.nextInt(17) - 8;
+                if (tx == x && tz == z) continue;
+                int ty = y + this.drowned.rand.nextInt(5) - 2;
+                if (ty < 1 || ty > 254) continue;
+                if (!world.blockExists(tx, ty, tz)) continue;
+                Block ground = world.getBlock(tx, ty, tz);
+                if (ground.getMaterial()
+                    .isLiquid()
+                    || ground.getMaterial()
+                        .isReplaceable())
+                    continue;
+                if (ground.getCollisionBoundingBoxFromPool(world, tx, ty, tz) == null) continue;
+                if (!world.isAirBlock(tx, ty + 1, tz) || !world.isAirBlock(tx, ty + 2, tz)) continue;
+                // The block must sit on the waterline so the drowned can swim up to it.
+                if (world.getBlock(tx, ty - 1, tz)
+                    .getMaterial() != Material.water
+                    && world.getBlock(tx + 1, ty, tz)
+                        .getMaterial() != Material.water
+                    && world.getBlock(tx - 1, ty, tz)
+                        .getMaterial() != Material.water
+                    && world.getBlock(tx, ty, tz + 1)
+                        .getMaterial() != Material.water
+                    && world.getBlock(tx, ty, tz - 1)
+                        .getMaterial() != Material.water) {
+                    continue;
+                }
+                this.targetX = tx;
+                this.targetY = ty + 1;
+                this.targetZ = tz;
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        public boolean continueExecuting() {
+            if (this.drowned.worldObj.isDaytime()) return false;
+            if (this.tryTicks > 1200) return false;
+            int dx = MathHelper.floor_double(this.drowned.posX) - this.targetX;
+            int dz = MathHelper.floor_double(this.drowned.posZ) - this.targetZ;
+            if (dx * dx + dz * dz <= 2 && this.drowned.posY >= this.targetY - 1.0D) return false;
+            return true;
+        }
+
+        @Override
+        public void startExecuting() {
+            this.drowned.setBeachSeeking(true);
+            this.drowned.clearSeekTarget();
+            this.repathCooldown = 0;
+            this.tryTicks = 0;
+        }
+
+        @Override
+        public void resetTask() {
+            this.drowned.setBeachSeeking(false);
+            this.drowned.getNavigator()
+                .clearPathEntity();
+        }
+
+        @Override
+        public void updateTask() {
+            this.tryTicks++;
+            if (--this.repathCooldown <= 0 || this.drowned.getNavigator()
+                .noPath()) {
+                this.repathCooldown = 20;
+                this.drowned.getNavigator()
+                    .tryMoveToXYZ(this.targetX + 0.5D, this.targetY, this.targetZ + 0.5D, this.speed);
             }
         }
-        return true;
+    }
+
+    /** 26.4 {@code DrownedSwimUpGoal}: at night, swim up from deep water toward the surface. */
+    private static final class EntityAIDrownedSwimUp extends EntityAIBase {
+
+        private final EntityDrowned drowned;
+        private final double speed;
+        private final int seaLevel;
+        private boolean stuck;
+
+        EntityAIDrownedSwimUp(EntityDrowned drowned, double speed) {
+            this.drowned = drowned;
+            this.speed = speed;
+            this.seaLevel = OceanBlockPlacer.seaLevel(drowned.worldObj);
+            setMutexBits(1);
+        }
+
+        @Override
+        public boolean shouldExecute() {
+            return !this.drowned.worldObj.isDaytime() && this.drowned.isInWater()
+                && this.drowned.posY < this.seaLevel - 2.0D;
+        }
+
+        @Override
+        public boolean continueExecuting() {
+            return this.shouldExecute() && !this.stuck;
+        }
+
+        @Override
+        public void startExecuting() {
+            this.drowned.setSearchingForLand(true);
+            this.stuck = false;
+            this.pickNextPos();
+        }
+
+        @Override
+        public void resetTask() {
+            this.drowned.setSearchingForLand(false);
+            this.drowned.clearSeekTarget();
+        }
+
+        private void pickNextPos() {
+            int x = MathHelper.floor_double(this.drowned.posX);
+            int z = MathHelper.floor_double(this.drowned.posZ);
+            int surfaceY = this.seaLevel - 1;
+            for (int attempt = 0; attempt < 10; attempt++) {
+                int tx = x + this.drowned.rand.nextInt(9) - 4;
+                int tz = z + this.drowned.rand.nextInt(9) - 4;
+                if (this.seaLevel < 2 || !this.drowned.worldObj.blockExists(tx, surfaceY, tz)) continue;
+                int ty = surfaceY;
+                while (ty > 1 && this.drowned.worldObj.getBlock(tx, ty, tz)
+                    .getMaterial() != Material.water) {
+                    ty--;
+                }
+                if (this.drowned.worldObj.getBlock(tx, ty, tz)
+                    .getMaterial() == Material.water) {
+                    this.drowned.setSeekTarget(tx + 0.5D, Math.min(ty + 0.5D, surfaceY), tz + 0.5D);
+                    this.drowned.getNavigator()
+                        .clearPathEntity();
+                    return;
+                }
+            }
+            this.stuck = true;
+        }
+
+        @Override
+        public void updateTask() {
+            if (!this.drowned.hasSeekTarget()) {
+                this.pickNextPos();
+                return;
+            }
+            double dx = this.drowned.posX - this.drowned.seekX;
+            double dy = this.drowned.posY - this.drowned.seekY;
+            double dz = this.drowned.posZ - this.drowned.seekZ;
+            if (dx * dx + dy * dy + dz * dz < 1.2D || this.drowned.posY >= this.seaLevel - 1.5D) {
+                this.drowned.clearSeekTarget();
+                if (this.drowned.posY >= this.seaLevel - 1.5D) {
+                    this.drowned.setSearchingForLand(false);
+                } else {
+                    this.pickNextPos();
+                }
+            }
+        }
+    }
+
+    /** Applies Drowned.okTarget to villagers as well as players. */
+    private static final class EntityAIDrownedNearestVillager extends EntityAINearestAttackableTarget {
+
+        private final EntityDrowned drowned;
+
+        EntityAIDrownedNearestVillager(EntityDrowned drowned) {
+            super(drowned, EntityVillager.class, 20, false);
+            this.drowned = drowned;
+        }
+
+        @Override
+        protected boolean isSuitableTarget(EntityLivingBase target, boolean includeInvulnerable) {
+            return this.drowned.okTarget(target) && super.isSuitableTarget(target, includeInvulnerable);
+        }
     }
 
     /** Full 3D underwater player targeting (1.7.10 EntityAINearestAttackableTarget only scans ±4 blocks in Y). */
@@ -475,7 +809,7 @@ public class EntityDrowned extends EntityMob {
             if (!this.drowned.okTarget(target)) return false;
             // Yield to trident ranged attack when holding a trident at range > 3 blocks.
             if (this.drowned.hasTrident() && this.drowned.getDistanceSqToEntity(target) > 9.0D
-                && this.drowned.canEntityBeSeen(target)) {
+                && this.drowned.hasWaterLineOfSight(target)) {
                 return false;
             }
             return true;
