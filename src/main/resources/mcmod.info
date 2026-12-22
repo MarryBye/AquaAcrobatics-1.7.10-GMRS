@@ -3,10 +3,10 @@
 	"modList": [{
 		"modid": "${modId}",
 		"name": "${modName}",
-		"description": "Modern water movement and ocean content for Minecraft 1.7.10: swimming, crawling, coral reefs, kelp, ocean monuments, fish, drowned, guardians, tridents, bubble columns, and fluid logging.",
+		"description": "Backports of modern oceans, caves, and water movement for Minecraft 1.7.10: swimming, crawling, coral reefs, kelp, ocean monuments, fish, tridents, fluid logging, and lush, dripstone, ice, hot, and sulfur caves with axolotls and biome monsters.",
 		"version": "${modVersion}",
 		"mcversion": "${minecraftVersion}",
-		"url": "https://github.com/MarryBye/AquaAcrobatics-1.7.10-GMRS",
+		"url": "https://github.com/MarryBye/OceansAndCaves-1.7.10-GMRS",
 		"updateUrl": "",
 		"authorList": ["embeddedt", "MarryBye"],
 		"credits": "Backport of Aqua Acrobatics by Fuzs.",
