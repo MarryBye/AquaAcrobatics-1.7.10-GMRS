@@ -39,7 +39,6 @@ public class MobTextures {
         skeletons();
         spiders();
         creepers();
-        eggs();
     }
 
     // --- mobs --------------------------------------------------------------------------------------------------------
@@ -204,35 +203,6 @@ public class MobTextures {
         return sheet;
     }
 
-    /** The eggs of 26.4 carry the colours and the look of the mob, so they take the palette of its body. */
-    private static void eggs() throws Exception {
-        egg("zombie", "mired", new int[] { 0x2B2726, 0x4A4240, 0x55613F, 0x6C7A4E, 0x87935F });
-        egg("zombie", "overgrown", new int[] { 0x33281E, 0x475C22, 0x7C5A3E, 0x7A9A3A, 0xFFB12E });
-        egg("zombie", "scorched", new int[] { 0x151211, 0x322A27, 0x542B22, 0xD4500E, 0xFFC24A });
-        egg("zombie", "corroded", new int[] { 0x4A1D1F, 0x8E3B3A, 0xA19F4B, 0xC9BE51, 0xF4F0AE });
-        egg("skeleton", "sprouted", new int[] { 0x33421A, 0x5D7A2C, 0xA1A675, 0xC2C596, 0xDADCB4 });
-        egg("skeleton", "charred", new int[] { 0x14110F, 0x26201D, 0x51443C, 0xD4500E, 0xF5821F });
-        egg("skeleton", "caustic", new int[] { 0x4A1D1F, 0x857B3C, 0xAFA459, 0xD0C67E, 0xE8E1A8 });
-        egg("spider", "dune_spider", SAND);
-        egg("spider", "marsh_spider", new int[] { 0x1E2618, 0x2D3A22, 0x4A4240, 0x52663A, 0x6A8049 });
-        egg("spider", "frost_spider", ICE);
-        egg("spider", "moss_spider", MOSS);
-        egg("spider", "ember_spider", new int[] { 0x151211, 0x322A27, 0x463A35, 0xD4500E, 0xFFC24A });
-        egg("spider", "acid_spider", new int[] { 0x4A1D1F, 0x7D7428, 0xA59B38, 0xC9BE51, 0xE2DA7C });
-        egg("creeper", "sand_creeper", SAND);
-        egg("creeper", "bog_creeper", new int[] { 0x2B2726, 0x3F5129, 0x566B36, 0x6F8746, 0x8AA25A });
-        egg("creeper", "frozen_creeper", ICE);
-        egg("creeper", "blooming_creeper", new int[] { 0x33421A, 0x5D7A2C, 0x7A9A3A, 0xE0609E, 0xF7B4D8 });
-        egg("creeper", "magma_creeper", new int[] { 0x151211, 0x322A27, 0x5C4C44, 0xD4500E, 0xFFC24A });
-        egg("creeper", "sulfur_creeper", new int[] { 0x6B2A2B, 0xA59B38, 0xC9BE51, 0xE2DA7C, 0xF4F0AE });
-    }
-
-    private static void egg(String from, String to, int[] palette) throws Exception {
-        Sheet sheet = new Sheet(IN + from + "_spawn_egg.png", to.hashCode());
-        sheet.spread(palette);
-        sheet.save("items/spawn_egg/" + to + ".png");
-    }
-
     private static Sheet zombie(int[] skin, int[] shirt, int[] trousers, int seed) throws Exception {
         Sheet sheet = new Sheet(IN + "zombie.png", seed);
         sheet.zombie(skin, shirt, trousers);
@@ -300,24 +270,6 @@ public class MobTextures {
                 for (int y = 0; y < this.image.getHeight(); y++) {
                     if (isEmpty(x, y)) continue;
                     set(x, y, pick(colors, (light(this.image.getRGB(x, y)) - low) / Math.max(1.0, high - low)));
-                }
-            }
-        }
-
-        /** Like {@link #palette}, but smooth: icons have more shades than a palette. */
-        void spread(int[] colors) {
-            for (int x = 0; x < this.image.getWidth(); x++) {
-                for (int y = 0; y < this.image.getHeight(); y++) {
-                    if (isEmpty(x, y)) continue;
-                    double at = Math.max(0.0, Math.min(0.999, light(this.image.getRGB(x, y)) / 190.0)) * (colors.length - 1);
-                    int from = colors[(int) at];
-                    int to = colors[(int) at + 1];
-                    double part = at - (int) at;
-                    int color = 0;
-                    for (int shift = 16; shift >= 0; shift -= 8) {
-                        color |= (int) ((from >> shift & 255) * (1.0 - part) + (to >> shift & 255) * part) << shift;
-                    }
-                    set(x, y, color);
                 }
             }
         }

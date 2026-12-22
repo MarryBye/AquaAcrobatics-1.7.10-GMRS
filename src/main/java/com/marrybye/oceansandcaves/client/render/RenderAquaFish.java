@@ -109,6 +109,8 @@ public class RenderAquaFish extends RenderLiving {
                     (patternColour & 255) / 255.0F,
                     1.0F);
                 mainModel.render(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale);
+                HurtLayer
+                    .render(mainModel, entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale);
                 GL11.glDisable(GL11.GL_BLEND);
                 GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
                 GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);

@@ -9,7 +9,6 @@ import net.minecraft.util.ResourceLocation;
 import org.lwjgl.opengl.GL11;
 
 import com.marrybye.oceansandcaves.client.model.ModelDrowned;
-import com.marrybye.oceansandcaves.client.model.ModelDrownedBaby;
 import com.marrybye.oceansandcaves.common.entity.EntityDrowned;
 
 /**
@@ -20,36 +19,23 @@ public class RenderDrowned extends RenderBiped {
 
     private static final ResourceLocation TEXTURE = new ResourceLocation(
         "oceansandcaves:textures/entity/zombie/drowned.png");
-    private static final ResourceLocation BABY_TEXTURE = new ResourceLocation(
-        "oceansandcaves:textures/entity/zombie/drowned_baby.png");
     private static final ResourceLocation OUTER_TEXTURE = new ResourceLocation(
         "oceansandcaves:textures/entity/zombie/drowned_outer_layer.png");
-    private static final ResourceLocation BABY_OUTER_TEXTURE = new ResourceLocation(
-        "oceansandcaves:textures/entity/zombie/drowned_outer_layer_baby.png");
 
-    private final ModelDrowned adult;
-    private final ModelDrowned adultOuter = new ModelDrowned(0.25F);
-    private final ModelDrowned baby = new ModelDrownedBaby(0.0F);
-    private final ModelDrowned babyOuter = new ModelDrownedBaby(0.25F);
+    private final ModelDrowned outerModel = new ModelDrowned(0.25F);
 
     public RenderDrowned() {
         super(new ModelDrowned(), 0.5F);
-        this.adult = (ModelDrowned) this.mainModel;
     }
 
     @Override
     public void doRender(EntityLiving entity, double x, double y, double z, float yaw, float partialTicks) {
-        this.modelBipedMain = entity.isChild() ? this.baby : this.adult;
-        this.mainModel = this.modelBipedMain;
         this.shadowSize = entity.isChild() ? 0.25F : 0.5F;
         super.doRender(entity, x, y, z, yaw, partialTicks);
     }
 
     @Override
     protected ResourceLocation getEntityTexture(Entity entity) {
-        if (entity instanceof EntityDrowned drowned && drowned.isChild()) {
-            return BABY_TEXTURE;
-        }
         return TEXTURE;
     }
 
@@ -57,31 +43,15 @@ public class RenderDrowned extends RenderBiped {
     protected void renderModel(EntityLivingBase entity, float limbSwing, float limbSwingAmount, float ageInTicks,
         float netHeadYaw, float headPitch, float scale) {
         super.renderModel(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale);
-        if (entity instanceof EntityDrowned drowned && !entity.isInvisible()) {
-            this.bindTexture(drowned.isChild() ? BABY_OUTER_TEXTURE : OUTER_TEXTURE);
-            ModelDrowned outer = drowned.isChild() ? this.babyOuter : this.adultOuter;
-            outer.onGround = this.mainModel.onGround;
-            outer.isRiding = this.mainModel.isRiding;
-            outer.isChild = this.mainModel.isChild;
-            outer.render(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale);
+        if (!entity.isInvisible()) {
+            this.bindTexture(OUTER_TEXTURE);
+            this.outerModel.onGround = this.mainModel.onGround;
+            this.outerModel.isRiding = this.mainModel.isRiding;
+            this.outerModel.isChild = this.mainModel.isChild;
+            this.outerModel.render(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale);
+            HurtLayer
+                .render(this.outerModel, entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale);
         }
-    }
-
-    @Override
-    protected void renderEquippedItems(EntityLiving entity, float partialTicks) {
-        if (!entity.isChild()) {
-            super.renderEquippedItems(entity, partialTicks);
-            return;
-        }
-        // Half the size, measured from the shoulder of the short arm.
-        float x = this.baby.bipedRightArm.rotationPointX / 16.0F;
-        float y = this.baby.bipedRightArm.rotationPointY / 16.0F;
-        GL11.glPushMatrix();
-        GL11.glTranslatef(x, y, 0.0F);
-        GL11.glScalef(0.5F, 0.5F, 0.5F);
-        GL11.glTranslatef(-x, -y, 0.0F);
-        super.renderEquippedItems(entity, partialTicks);
-        GL11.glPopMatrix();
     }
 
     @Override

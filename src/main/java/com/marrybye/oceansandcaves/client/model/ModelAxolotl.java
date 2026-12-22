@@ -6,6 +6,8 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.util.MathHelper;
 
+import org.lwjgl.opengl.GL11;
+
 import com.marrybye.oceansandcaves.common.entity.EntityAxolotl;
 
 /** 26.4 {@code AdultAxolotlModel}. */
@@ -81,7 +83,16 @@ public class ModelAxolotl extends ModelBase {
     public void render(Entity entity, float limbSwing, float limbSwingAmount, float age, float headYaw, float headPitch,
         float scale) {
         setRotationAngles(limbSwing, limbSwingAmount, age, headYaw, headPitch, scale, entity);
+        if (!this.isChild) {
+            this.body.render(scale);
+            return;
+        }
+        // 1.21.1 AgeableListModel: babies have half the size.
+        GL11.glPushMatrix();
+        GL11.glScalef(0.5F, 0.5F, 0.5F);
+        GL11.glTranslatef(0.0F, 24.0F * scale, 0.0F);
         this.body.render(scale);
+        GL11.glPopMatrix();
     }
 
     @Override

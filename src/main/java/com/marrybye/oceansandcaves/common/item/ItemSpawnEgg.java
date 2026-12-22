@@ -40,12 +40,24 @@ public class ItemSpawnEgg extends Item {
         "parched", "bogged", "stray", "sprouted", "charred", "caustic", "dune_spider", "marsh_spider", "frost_spider",
         "moss_spider", "ember_spider", "acid_spider", "sand_creeper", "bog_creeper", "frozen_creeper",
         "blooming_creeper", "magma_creeper", "sulfur_creeper" };
+    /**
+     * Shell and spots in the order of {@link #KINDS}. Mobs of 1.21.1 have its colours, the others those of their body.
+     */
+    private static final int[][] COLOURS = { { 0x8FF1D7, 0x799C65 }, { 0x5A8272, 0xF17D30 }, { 0xCECCBA, 0x747693 },
+        { 0xC1A76A, 0xE5C48B }, { 0xA00F10, 0x0E8474 }, { 0xEF6915, 0xFFF9EF }, { 0xF6B201, 0x37C3F2 },
+        { 0xFBC1E3, 0xA62D74 }, { 0xC9BE51, 0x8E3B3A }, { 0x797061, 0xE6CC94 }, { 0x4A4240, 0x6C7A4E },
+        { 0x76A6C2, 0xF1FBFD }, { 0x7A9A3A, 0xFFB12E }, { 0x322A27, 0xD4500E }, { 0xA19F4B, 0x6B2A2B },
+        { 0xCDB077, 0x7C5A3E }, { 0x8A9C72, 0x314D1B }, { 0x617677, 0xDDEAEA }, { 0xDADCB4, 0x5D7A2C },
+        { 0x26201D, 0xF5821F }, { 0xE8E1A8, 0x857B3C }, { 0xB08F55, 0xA80E0E }, { 0x2D3A22, 0xA80E0E },
+        { 0xA3CBDD, 0x2F5F8F }, { 0x475C22, 0xE0609E }, { 0x151211, 0xFFC24A }, { 0x7D7428, 0xF4F0AE },
+        { 0xE2CB94, 0x5C4530 }, { 0x566B36, 0x2B2726 }, { 0xCBE6EF, 0x4E7C9C }, { 0x5D7A2C, 0xF7B4D8 },
+        { 0x463A35, 0xF5821F }, { 0xE2DA7C, 0x3B3A1E } };
     private static final int ELDER_GUARDIAN = 2;
     /** The four fish in the order of {@code EntityAquaFish.TYPE_*}. */
     private static final int FIRST_FISH = 3;
 
     @SideOnly(Side.CLIENT)
-    private IIcon[] icons;
+    private IIcon spots;
 
     public ItemSpawnEgg() {
         setUnlocalizedName("oceansandcaves.spawn_egg");
@@ -151,19 +163,29 @@ public class ItemSpawnEgg extends Item {
         for (int i = 0; i < KINDS.length; i++) list.add(new ItemStack(item, 1, i));
     }
 
+    /** The egg of 1.7.10 and 1.21.1: one picture for all mobs, tinted in two layers. */
     @SideOnly(Side.CLIENT)
     @Override
     public void registerIcons(IIconRegister register) {
-        this.icons = new IIcon[KINDS.length];
-        for (int i = 0; i < KINDS.length; i++) {
-            this.icons[i] = register.registerIcon("oceansandcaves:spawn_egg/" + KINDS[i]);
-        }
-        this.itemIcon = this.icons[0];
+        this.itemIcon = register.registerIcon("spawn_egg");
+        this.spots = register.registerIcon("spawn_egg_overlay");
     }
 
     @SideOnly(Side.CLIENT)
     @Override
-    public IIcon getIconFromDamage(int damage) {
-        return this.icons[MathHelper.clamp_int(damage, 0, KINDS.length - 1)];
+    public boolean requiresMultipleRenderPasses() {
+        return true;
+    }
+
+    @SideOnly(Side.CLIENT)
+    @Override
+    public IIcon getIconFromDamageForRenderPass(int damage, int pass) {
+        return pass > 0 ? this.spots : this.itemIcon;
+    }
+
+    @SideOnly(Side.CLIENT)
+    @Override
+    public int getColorFromItemStack(ItemStack stack, int pass) {
+        return COLOURS[kind(stack)][pass > 0 ? 1 : 0];
     }
 }

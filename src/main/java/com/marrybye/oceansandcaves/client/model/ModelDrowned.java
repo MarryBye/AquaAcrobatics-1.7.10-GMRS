@@ -5,6 +5,8 @@ import net.minecraft.client.model.ModelRenderer;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.MathHelper;
 
+import org.lwjgl.opengl.GL11;
+
 import com.marrybye.oceansandcaves.common.entity.EntityDrowned;
 
 /**
@@ -57,7 +59,25 @@ public class ModelDrowned extends ModelBiped {
             this.heldItemRight = drowned.getHeldItem() != null ? 1 : 0;
         }
         setRotationAngles(limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale, entity);
+        if (this.isChild) {
+            // 1.21.1 AgeableListModel: a body of half the size with a larger head, like all babies of 1.7.10.
+            GL11.glPushMatrix();
+            GL11.glScalef(0.75F, 0.75F, 0.75F);
+            GL11.glTranslatef(0.0F, 16.0F * scale, 0.0F);
+            bipedHead.render(scale);
+            GL11.glPopMatrix();
+            GL11.glPushMatrix();
+            GL11.glScalef(0.5F, 0.5F, 0.5F);
+            GL11.glTranslatef(0.0F, 24.0F * scale, 0.0F);
+            renderBody(scale);
+            GL11.glPopMatrix();
+            return;
+        }
         bipedHead.render(scale);
+        renderBody(scale);
+    }
+
+    private void renderBody(float scale) {
         bipedBody.render(scale);
         bipedRightArm.render(scale);
         bipedLeftArm.render(scale);

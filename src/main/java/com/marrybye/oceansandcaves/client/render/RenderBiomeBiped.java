@@ -91,6 +91,7 @@ public class RenderBiomeBiped extends RenderBiped {
             GlowLayer
                 .render(this.clothesGlow, this.clothes, entity, limbSwing, limbAmount, age, headYaw, headPitch, scale);
         }
+        HurtLayer.render(this.clothes, entity, limbSwing, limbAmount, age, headYaw, headPitch, scale);
     }
 
     /** Skeletons hold the bow a little lower, as in {@code RenderSkeleton}. */
