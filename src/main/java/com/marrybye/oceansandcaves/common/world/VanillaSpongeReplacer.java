@@ -40,6 +40,8 @@ public final class VanillaSpongeReplacer implements IWorldGenerator {
             int minX = Math.max(startX, cx << 4) & 15;
             int minZ = Math.max(startZ, cz << 4) & 15;
             EtFuturumDeepslate.finish(world, chunk);
+            // Et Futurum Requiem keeps the vanilla sponge as the dry one.
+            if (!(ModBlocks.sponge instanceof BlockSponge)) continue;
             for (ExtendedBlockStorage storage : chunk.getBlockStorageArray()) {
                 if (storage == null || storage.isEmpty()) continue;
                 byte[] ids = storage.getBlockLSBArray();

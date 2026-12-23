@@ -505,6 +505,13 @@ public class AquaConfigProvider implements MbConfigScreenProvider {
             () -> ConfigHandler.IntegrationConfig.efrIntegration,
             value -> ConfigHandler.IntegrationConfig.efrIntegration = value,
             true);
+        builder.bool(
+            integration,
+            "config.oceansandcaves.preferEtFuturumItems",
+            "config.oceansandcaves.preferEtFuturumItems.tooltip",
+            () -> ConfigHandler.IntegrationConfig.preferEtFuturumItems,
+            value -> ConfigHandler.IntegrationConfig.preferEtFuturumItems = value,
+            true);
 
         MbConfigCategory ids = builder.category("ids", "config.oceansandcaves.category.ids", UiIcons.PAPER);
         addIdOption(

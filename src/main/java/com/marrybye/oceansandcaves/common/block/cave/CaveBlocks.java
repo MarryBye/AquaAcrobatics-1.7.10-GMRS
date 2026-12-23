@@ -5,6 +5,7 @@ import net.minecraft.block.material.Material;
 import net.minecraft.item.ItemBlock;
 
 import com.marrybye.oceansandcaves.common.AquaCreativeTab;
+import com.marrybye.oceansandcaves.integration.EtFuturumItems;
 
 import cpw.mods.fml.common.registry.GameRegistry;
 
@@ -60,7 +61,13 @@ public final class CaveBlocks {
             "dripstone_block",
             ItemBlock.class);
         pointedDripstone = register(new BlockPointedDripstone(false), "pointed_dripstone", ItemBlockSpeleothem.class);
-        calcite = register(new BlockCaveStone("calcite", CaveSound.CALCITE, 0.75F, 0.75F), "calcite", ItemBlock.class);
+        calcite = EtFuturumItems.block("calcite");
+        if (calcite == null) {
+            calcite = register(
+                new BlockCaveStone("calcite", CaveSound.CALCITE, 0.75F, 0.75F),
+                "calcite",
+                ItemBlock.class);
+        }
         // Strength and recoloured texture of the 26.4 smooth basalt.
         scorchedStone = register(
             new BlockCaveStone("scorched_stone", Block.soundTypeStone, 1.25F, 4.2F),
@@ -110,7 +117,8 @@ public final class CaveBlocks {
         polishedCinnabar = stone("polished_cinnabar", CaveSound.CINNABAR);
         cinnabarBricks = stone("cinnabar_bricks", CaveSound.CINNABAR);
         chiseledCinnabar = stone("chiseled_cinnabar", CaveSound.CINNABAR);
-        tuff = stone("tuff", CaveSound.TUFF);
+        tuff = EtFuturumItems.block("tuff");
+        if (tuff == null) tuff = stone("tuff", CaveSound.TUFF);
         CaveShapes.register("sulfur", sulfur, polishedSulfur, sulfurBricks);
         CaveShapes.register("cinnabar", cinnabar, polishedCinnabar, cinnabarBricks);
     }

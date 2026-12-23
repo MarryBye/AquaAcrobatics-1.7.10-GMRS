@@ -7,6 +7,7 @@ import com.marrybye.oceansandcaves.common.AquaCreativeTab;
 import com.marrybye.oceansandcaves.common.item.ItemBlockCoral;
 import com.marrybye.oceansandcaves.common.item.ItemBlockCoralFan;
 import com.marrybye.oceansandcaves.common.item.ItemBlockMetadata;
+import com.marrybye.oceansandcaves.integration.EtFuturumItems;
 
 import cpw.mods.fml.common.registry.GameRegistry;
 
@@ -108,54 +109,78 @@ public final class ModBlocks {
             .setCreativeTab(AquaCreativeTab.INSTANCE);
         GameRegistry.registerBlock(seaPickle, ItemBlockMetadata.class, "sea_pickle");
 
-        prismarine = new BlockPrismarine().setBlockName("prismarine")
-            .setCreativeTab(AquaCreativeTab.INSTANCE);
-        GameRegistry.registerBlock(prismarine, ItemBlockMetadata.class, "prismarine");
+        prismarine = EtFuturumItems.block("prismarine_block");
+        if (prismarine != null) {
+            prismarineStairs = EtFuturumItems.block("prismarine_stairs");
+            prismarineBrickStairs = EtFuturumItems.block("prismarine_stairs_brick");
+            darkPrismarineStairs = EtFuturumItems.block("prismarine_stairs_dark");
+            prismarineSlab = EtFuturumItems.block("prismarine_slab");
+            prismarineDoubleSlab = EtFuturumItems.block("double_prismarine_slab");
+        } else {
+            prismarine = new BlockPrismarine().setBlockName("prismarine")
+                .setCreativeTab(AquaCreativeTab.INSTANCE);
+            GameRegistry.registerBlock(prismarine, ItemBlockMetadata.class, "prismarine");
 
-        prismarineStairs = new BlockPrismarineStairs(prismarine, BlockPrismarine.NORMAL, "prismarine_stairs");
-        GameRegistry.registerBlock(prismarineStairs, "prismarine_stairs");
-        prismarineBrickStairs = new BlockPrismarineStairs(
-            prismarine,
-            BlockPrismarine.BRICKS,
-            "prismarine_bricks_stairs");
-        GameRegistry.registerBlock(prismarineBrickStairs, "prismarine_bricks_stairs");
-        darkPrismarineStairs = new BlockPrismarineStairs(prismarine, BlockPrismarine.DARK, "dark_prismarine_stairs");
-        GameRegistry.registerBlock(darkPrismarineStairs, "dark_prismarine_stairs");
+            prismarineStairs = new BlockPrismarineStairs(prismarine, BlockPrismarine.NORMAL, "prismarine_stairs");
+            GameRegistry.registerBlock(prismarineStairs, "prismarine_stairs");
+            prismarineBrickStairs = new BlockPrismarineStairs(
+                prismarine,
+                BlockPrismarine.BRICKS,
+                "prismarine_bricks_stairs");
+            GameRegistry.registerBlock(prismarineBrickStairs, "prismarine_bricks_stairs");
+            darkPrismarineStairs = new BlockPrismarineStairs(
+                prismarine,
+                BlockPrismarine.DARK,
+                "dark_prismarine_stairs");
+            GameRegistry.registerBlock(darkPrismarineStairs, "dark_prismarine_stairs");
 
-        prismarineSlab = new BlockPrismarineSlab(false).setBlockName("prismarine_slab");
-        GameRegistry.registerBlock(prismarineSlab, null, "prismarine_slab");
-        prismarineDoubleSlab = new BlockPrismarineSlab(true).setBlockName("prismarine_slab");
-        GameRegistry.registerBlock(prismarineDoubleSlab, null, "prismarine_double_slab");
-        GameRegistry.registerItem(
-            new net.minecraft.item.ItemSlab(
-                prismarineSlab,
-                (net.minecraft.block.BlockSlab) prismarineSlab,
-                (net.minecraft.block.BlockSlab) prismarineDoubleSlab,
-                false),
-            "prismarine_slab");
+            prismarineSlab = new BlockPrismarineSlab(false).setBlockName("prismarine_slab");
+            GameRegistry.registerBlock(prismarineSlab, null, "prismarine_slab");
+            prismarineDoubleSlab = new BlockPrismarineSlab(true).setBlockName("prismarine_slab");
+            GameRegistry.registerBlock(prismarineDoubleSlab, null, "prismarine_double_slab");
+            GameRegistry.registerItem(
+                new net.minecraft.item.ItemSlab(
+                    prismarineSlab,
+                    (net.minecraft.block.BlockSlab) prismarineSlab,
+                    (net.minecraft.block.BlockSlab) prismarineDoubleSlab,
+                    false),
+                "prismarine_slab");
+        }
 
-        blueIce = new BlockBlueIce().setBlockName("blue_ice")
-            .setCreativeTab(AquaCreativeTab.INSTANCE);
-        GameRegistry.registerBlock(blueIce, "blue_ice");
+        blueIce = EtFuturumItems.block("blue_ice");
+        if (blueIce == null) {
+            blueIce = new BlockBlueIce().setBlockName("blue_ice")
+                .setCreativeTab(AquaCreativeTab.INSTANCE);
+            GameRegistry.registerBlock(blueIce, "blue_ice");
+        }
 
-        seaLantern = new BlockSeaLantern().setBlockName("sea_lantern")
-            .setCreativeTab(AquaCreativeTab.INSTANCE);
-        GameRegistry.registerBlock(seaLantern, "sea_lantern");
+        seaLantern = EtFuturumItems.block("sea_lantern");
+        if (seaLantern == null) {
+            seaLantern = new BlockSeaLantern().setBlockName("sea_lantern")
+                .setCreativeTab(AquaCreativeTab.INSTANCE);
+            GameRegistry.registerBlock(seaLantern, "sea_lantern");
+        }
 
-        sponge = new BlockSponge().setBlockName("sponge")
-            .setCreativeTab(AquaCreativeTab.INSTANCE);
-        GameRegistry.registerBlock(sponge, com.marrybye.oceansandcaves.common.item.ItemBlockSponge.class, "sponge");
-        // One sponge is enough in the creative menu; the vanilla one stays craftable for recipes that ask for it.
-        net.minecraft.init.Blocks.sponge.setCreativeTab(null);
+        sponge = EtFuturumItems.block("sponge");
+        if (sponge == null) {
+            sponge = new BlockSponge().setBlockName("sponge")
+                .setCreativeTab(AquaCreativeTab.INSTANCE);
+            GameRegistry.registerBlock(sponge, com.marrybye.oceansandcaves.common.item.ItemBlockSponge.class, "sponge");
+            // One sponge is enough in the creative menu; the vanilla one stays craftable for recipes that ask for it.
+            net.minecraft.init.Blocks.sponge.setCreativeTab(null);
+        }
 
         driedKelpBlock = new BlockDriedKelp().setBlockName("dried_kelp_block")
             .setCreativeTab(AquaCreativeTab.INSTANCE);
         GameRegistry.registerBlock(driedKelpBlock, "dried_kelp_block");
 
         if (com.marrybye.oceansandcaves.config.ConfigHandler.OceanConfig.enableMagmaBlock) {
-            magmaBlock = new BlockMagma().setBlockName("magma_block")
-                .setCreativeTab(AquaCreativeTab.INSTANCE);
-            GameRegistry.registerBlock(magmaBlock, "magma_block");
+            magmaBlock = EtFuturumItems.block("magma");
+            if (magmaBlock == null) {
+                magmaBlock = new BlockMagma().setBlockName("magma_block")
+                    .setCreativeTab(AquaCreativeTab.INSTANCE);
+                GameRegistry.registerBlock(magmaBlock, "magma_block");
+            }
         }
 
         bubbleColumn = new BlockBubbleColumn().setBlockName("bubble_column");
@@ -166,35 +191,45 @@ public final class ModBlocks {
         GameRegistry.registerBlock(conduit, "conduit");
 
         // Mangrove swamp content (Step 14).
-        mud = new BlockMud().setBlockName("mud")
-            .setCreativeTab(AquaCreativeTab.INSTANCE);
-        GameRegistry.registerBlock(mud, "mud");
+        mud = EtFuturumItems.block("mud");
+        if (mud != null) {
+            // Its mud bricks are packed mud with metadata 1, so there is no block of their own.
+            packedMud = EtFuturumItems.block("packed_mud");
+            mudBrickStairs = EtFuturumItems.block("mud_brick_stairs");
+            mudBrickSlab = EtFuturumItems.block("mud_brick_slab");
+            mudBrickDoubleSlab = EtFuturumItems.block("double_mud_brick_slab");
+            mudBrickWall = EtFuturumItems.block("mud_brick_wall");
+        } else {
+            mud = new BlockMud().setBlockName("mud")
+                .setCreativeTab(AquaCreativeTab.INSTANCE);
+            GameRegistry.registerBlock(mud, "mud");
 
-        packedMud = new BlockPackedMud().setBlockName("packed_mud")
-            .setCreativeTab(AquaCreativeTab.INSTANCE);
-        GameRegistry.registerBlock(packedMud, "packed_mud");
+            packedMud = new BlockPackedMud().setBlockName("packed_mud")
+                .setCreativeTab(AquaCreativeTab.INSTANCE);
+            GameRegistry.registerBlock(packedMud, "packed_mud");
 
-        mudBricks = new BlockMudBricks().setBlockName("mud_bricks")
-            .setCreativeTab(AquaCreativeTab.INSTANCE);
-        GameRegistry.registerBlock(mudBricks, "mud_bricks");
+            mudBricks = new BlockMudBricks().setBlockName("mud_bricks")
+                .setCreativeTab(AquaCreativeTab.INSTANCE);
+            GameRegistry.registerBlock(mudBricks, "mud_bricks");
 
-        mudBrickStairs = new BlockMudBrickStairs();
-        GameRegistry.registerBlock(mudBrickStairs, "mud_brick_stairs");
+            mudBrickStairs = new BlockMudBrickStairs();
+            GameRegistry.registerBlock(mudBrickStairs, "mud_brick_stairs");
 
-        mudBrickSlab = new BlockMudBrickSlab(false).setBlockName("mud_brick_slab");
-        mudBrickDoubleSlab = new BlockMudBrickSlab(true).setBlockName("mud_brick_slab");
-        GameRegistry.registerBlock(mudBrickSlab, null, "mud_brick_slab");
-        GameRegistry.registerBlock(mudBrickDoubleSlab, null, "mud_brick_double_slab");
-        GameRegistry.registerItem(
-            new net.minecraft.item.ItemSlab(
-                mudBrickSlab,
-                (net.minecraft.block.BlockSlab) mudBrickSlab,
-                (net.minecraft.block.BlockSlab) mudBrickDoubleSlab,
-                false),
-            "mud_brick_slab");
+            mudBrickSlab = new BlockMudBrickSlab(false).setBlockName("mud_brick_slab");
+            mudBrickDoubleSlab = new BlockMudBrickSlab(true).setBlockName("mud_brick_slab");
+            GameRegistry.registerBlock(mudBrickSlab, null, "mud_brick_slab");
+            GameRegistry.registerBlock(mudBrickDoubleSlab, null, "mud_brick_double_slab");
+            GameRegistry.registerItem(
+                new net.minecraft.item.ItemSlab(
+                    mudBrickSlab,
+                    (net.minecraft.block.BlockSlab) mudBrickSlab,
+                    (net.minecraft.block.BlockSlab) mudBrickDoubleSlab,
+                    false),
+                "mud_brick_slab");
 
-        mudBrickWall = new BlockMudBrickWall().setBlockName("mud_brick_wall");
-        GameRegistry.registerBlock(mudBrickWall, "mud_brick_wall");
+            mudBrickWall = new BlockMudBrickWall().setBlockName("mud_brick_wall");
+            GameRegistry.registerBlock(mudBrickWall, "mud_brick_wall");
+        }
 
         mangroveLog = new BlockMangroveLog(
             "mangrove_log",

@@ -80,7 +80,7 @@ Oceans And Caves runs on Minecraft 1.7.10 with Forge 10.13.4.1614. The following
 | UniMixins | 0.3.2 | [GitHub releases](https://github.com/LegacyModdingMC/UniMixins/releases) |
 | MBUI | 2.1.0 | [GitHub releases](https://github.com/MarryBye/MBUI-1.7.10-GMRS/releases) |
 
-Optional: Applied Energistics 2, Et Futurum Requiem, Hats, Morph, OptiFine. Nothing else is required; the mod also runs next to the GTNH stack (lwjgl3ify, GTNHLib, Hodgepodge, Angelica).
+Optional: Applied Energistics 2, Et Futurum Requiem, Hats, Morph, OptiFine. When Et Futurum Requiem provides prismarine, sea lanterns, sponges, blue ice, magma, mud, tuff, calcite, or glow berries, its blocks and items are used everywhere and the ones of this mod are not registered, so nothing exists twice. Turn off `preferEtFuturumItems` in the Integration category to keep both; changing it on an existing world removes the replaced blocks. Nothing else is required; the mod also runs next to the GTNH stack (lwjgl3ify, GTNHLib, Hodgepodge, Angelica).
 
 ## Installation
 

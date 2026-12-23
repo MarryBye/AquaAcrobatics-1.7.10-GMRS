@@ -4,6 +4,7 @@ import net.minecraft.item.Item;
 
 import com.marrybye.oceansandcaves.common.AquaCreativeTab;
 import com.marrybye.oceansandcaves.common.block.ModBlocks;
+import com.marrybye.oceansandcaves.integration.EtFuturumItems;
 
 import cpw.mods.fml.common.registry.GameRegistry;
 
@@ -34,11 +35,17 @@ public final class ModItems {
     private ModItems() {}
 
     public static void init() {
-        prismarineShard = new ItemAqua("prismarine_shard");
-        GameRegistry.registerItem(prismarineShard, "prismarine_shard");
+        prismarineShard = EtFuturumItems.item("prismarine_shard");
+        if (prismarineShard == null) {
+            prismarineShard = new ItemAqua("prismarine_shard");
+            GameRegistry.registerItem(prismarineShard, "prismarine_shard");
+        }
 
-        prismarineCrystals = new ItemAqua("prismarine_crystals");
-        GameRegistry.registerItem(prismarineCrystals, "prismarine_crystals");
+        prismarineCrystals = EtFuturumItems.item("prismarine_crystals");
+        if (prismarineCrystals == null) {
+            prismarineCrystals = new ItemAqua("prismarine_crystals");
+            GameRegistry.registerItem(prismarineCrystals, "prismarine_crystals");
+        }
 
         nautilusShell = new ItemAqua("nautilus_shell");
         GameRegistry.registerItem(nautilusShell, "nautilus_shell");
@@ -72,8 +79,12 @@ public final class ModItems {
         treasureMap = new ItemTreasureMap();
         GameRegistry.registerItem(treasureMap, "treasure_map");
 
-        glowBerries = new ItemGlowBerries();
-        GameRegistry.registerItem(glowBerries, "glow_berries");
+        // The ones of Et Futurum Requiem plant its own cave vines; the vines of this mod still generate and drop them.
+        glowBerries = EtFuturumItems.item("glow_berries_item");
+        if (glowBerries == null) {
+            glowBerries = new ItemGlowBerries();
+            GameRegistry.registerItem(glowBerries, "glow_berries");
+        }
 
         axolotlBucket = new ItemAxolotlBucket();
         GameRegistry.registerItem(axolotlBucket, "axolotl_bucket");

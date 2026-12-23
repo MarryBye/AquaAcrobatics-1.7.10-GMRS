@@ -18,7 +18,7 @@ import cpw.mods.fml.common.event.FMLPreInitializationEvent;
     modid = OceansAndCaves.MODID,
     name = OceansAndCaves.NAME,
     version = OceansAndCaves.VERSION,
-    dependencies = "required-after:unimixins;required-after:mbui",
+    dependencies = "required-after:unimixins;required-after:mbui;after:etfuturum",
     guiFactory = "com.marrybye.oceansandcaves.client.AquaGuiFactory",
     acceptedMinecraftVersions = "[1.7.10]")
 public class OceansAndCaves {

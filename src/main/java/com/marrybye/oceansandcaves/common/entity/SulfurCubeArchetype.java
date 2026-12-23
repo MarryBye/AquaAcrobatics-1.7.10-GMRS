@@ -72,6 +72,8 @@ public enum SulfurCubeArchetype {
         if (stack == null || !(stack.getItem() instanceof ItemBlock)) return null;
         Block block = Block.getBlockFromItem(stack.getItem());
         if (BLOCKS.isEmpty()) fill();
+        // Mud bricks of Et Futurum Requiem share the block with packed mud.
+        if (block == ModBlocks.packedMud && stack.getItemDamage() == 1) return SLOW_BOUNCY;
         SulfurCubeArchetype known = BLOCKS.get(block);
         if (known != null) return known;
         for (int id : OreDictionary.getOreIDs(stack)) {

@@ -271,6 +271,11 @@ public final class ConfigHandler {
             .getBoolean("hatsIntegration", CATEGORY_INTEGRATION, true, "Enable Hats compatibility.");
         IntegrationConfig.efrIntegration = configuration
             .getBoolean("efrIntegration", CATEGORY_INTEGRATION, true, "Enable Et Futurum Requiem compatibility.");
+        IntegrationConfig.preferEtFuturumItems = configuration.getBoolean(
+            "preferEtFuturumItems",
+            CATEGORY_INTEGRATION,
+            true,
+            "Use the blocks and items of Et Futurum Requiem instead of the same ones of this mod (requires restart). Replaced blocks disappear from existing worlds.");
 
         IdConfig.warmOceanId = loadId("warmOceanId", "Biome id for Warm Ocean (-1 allocates automatically).");
         IdConfig.lukewarmOceanId = loadId(
@@ -437,6 +442,8 @@ public final class ConfigHandler {
             .setValue(IntegrationConfig.hatsIntegration);
         configuration.get(CATEGORY_INTEGRATION, "efrIntegration", IntegrationConfig.efrIntegration)
             .setValue(IntegrationConfig.efrIntegration);
+        configuration.get(CATEGORY_INTEGRATION, "preferEtFuturumItems", IntegrationConfig.preferEtFuturumItems)
+            .setValue(IntegrationConfig.preferEtFuturumItems);
 
         saveId("warmOceanId", IdConfig.warmOceanId);
         saveId("lukewarmOceanId", IdConfig.lukewarmOceanId);
@@ -569,6 +576,7 @@ public final class ConfigHandler {
         public static boolean morphIntegration = true;
         public static boolean hatsIntegration = true;
         public static boolean efrIntegration = true;
+        public static boolean preferEtFuturumItems = true;
 
         private IntegrationConfig() {}
     }
