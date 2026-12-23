@@ -130,6 +130,16 @@ public final class AquaBiomes {
         }
     }
 
+    /**
+     * Forge lists the ocean objects of the game. A mod that replaces them leaves the old ones in the list, and the
+     * default world type then takes the new ones for land and fills them with mushroom islands.
+     */
+    public static void listReplacedOceans() {
+        for (BiomeGenBase ocean : Arrays.asList(BiomeGenBase.ocean, BiomeGenBase.deepOcean, BiomeGenBase.frozenOcean)) {
+            if (!BiomeManager.oceanBiomes.contains(ocean)) BiomeManager.oceanBiomes.add(ocean);
+        }
+    }
+
     /** Biome ids are global in 1.7.10: report a mod that took one of ours after we registered it. */
     public static void checkIds() {
         if (!initialised) return;

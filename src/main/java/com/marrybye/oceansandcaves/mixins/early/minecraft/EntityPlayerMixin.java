@@ -562,7 +562,8 @@ public abstract class EntityPlayerMixin extends EntityLivingBase implements IPla
         // Only the local player stores posY at eye level with yOffset acting as the camera offset in 1.7.10.
         // EntityOtherPlayerMP gets raw feet coordinates from the server and keeps yOffset at 0, so shifting its
         // posY here made remote players drift upwards and fight the position interpolation every tick.
-        if (this.worldObj.isRemote && this.aqua$isLocalClientPlayer()) {
+        // A player that another mod resized keeps the camera offset of that mod.
+        if (this.worldObj.isRemote && this.aqua$isLocalClientPlayer() && this.isResizingAllowed()) {
             float targetYOffset = this.getPoseYOffset(this.getPose());
             if (this.yOffset != targetYOffset) {
                 float diff = targetYOffset - this.yOffset;

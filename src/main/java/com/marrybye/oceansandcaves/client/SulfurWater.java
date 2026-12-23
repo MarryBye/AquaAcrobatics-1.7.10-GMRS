@@ -49,6 +49,10 @@ public final class SulfurWater {
         return mix(color, FOG_COLOR, share(x, y, z));
     }
 
+    public static boolean isTinted(int x, int y, int z) {
+        return share(x, y, z) > 0.0D;
+    }
+
     private static int mix(int from, int to, double share) {
         if (share <= 0.0D) return from;
         int color = 0;

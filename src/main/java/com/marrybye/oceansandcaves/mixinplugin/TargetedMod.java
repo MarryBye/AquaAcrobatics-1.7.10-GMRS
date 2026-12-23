@@ -5,6 +5,7 @@ import java.util.Arrays;
 public enum TargetedMod {
 
     VANILLA("Minecraft", null),
+    ANGELICA("Angelica", "com.gtnewhorizons.angelica.loading.AngelicaTweaker", "angelica"),
     HODGEPODGE("Hodgepodge", "com.mitchej123.hodgepodge.core.HodgepodgeCore", "hodgepodge"),
     ITEMPHYSIC("ItemPhysic", new String[] { "com.creativemd.itemphysic.asm.ItemPhysicEarlyMixins",
         "com.creativemd.itemphysic.ItemPatchingLoader" }, "itemphysic"),

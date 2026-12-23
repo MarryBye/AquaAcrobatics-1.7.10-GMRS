@@ -67,6 +67,7 @@ public class CommonProxy {
     }
 
     public void onLoadComplete() {
+        com.marrybye.oceansandcaves.common.world.AquaBiomes.listReplacedOceans();
         com.marrybye.oceansandcaves.common.world.AquaBiomes.inheritSpawns();
         com.marrybye.oceansandcaves.common.entity.mob.BiomeMobSpawns.init();
     }

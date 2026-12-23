@@ -188,9 +188,8 @@ public final class CaveFeatures {
             125,
             125,
             onFloor(Kind.LUSH, SCAN, (x, y, z) -> CaveVegetation.patch(this.world, this.random, x, y, z, Patch.MOSS)));
-        // One or two trees for a chunk, however high the land is: they mark the cave on the surface.
         Placer tree = onCeiling(Kind.LUSH, (x, y, z) -> CaveVegetation.rootedTree(this.world, this.random, x, y, z));
-        place(1 + this.random.nextInt(2), tree);
+        repeat(1, 2, tree);
         repeat(25, 25, onCeiling(Kind.LUSH, (x, y, z) -> CaveVegetation.sporeBlossom(this.world, x, y, z)));
         repeat(256, 256, (x, y, z) -> in(Kind.LUSH, x, y, z, () -> CaveVegetation.ordinaryVine(this.world, x, y, z)));
     }

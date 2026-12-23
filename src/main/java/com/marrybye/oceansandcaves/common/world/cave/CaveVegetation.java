@@ -7,6 +7,7 @@ import java.util.Random;
 import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
 import net.minecraft.world.World;
+import net.minecraftforge.common.BiomeDictionary;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.marrybye.oceansandcaves.common.block.cave.BlockCaveVines;
@@ -221,6 +222,8 @@ public final class CaveVegetation {
     /** {@code rooted_azalea_tree}: a tree on the surface whose roots lead down to the cave. */
     static void rootedTree(World world, Random random, int x, int y, int z) {
         if (!CaveTerrain.isAir(CaveTerrain.get(world, x, y, z))) return;
+        // Huge mushrooms are the only trees of mushroom land.
+        if (BiomeDictionary.isBiomeOfType(world.getBiomeGenForCoords(x, z), BiomeDictionary.Type.MUSHROOM)) return;
         int top = -1;
         for (int i = 1; i <= 100 && y + i <= world.getHeightValue(x, z) + 1; i++) {
             if (canHoldTree(world, x, y + i, z) && WorldGenAzaleaTree.generate(world, random, x, y + i, z)) {

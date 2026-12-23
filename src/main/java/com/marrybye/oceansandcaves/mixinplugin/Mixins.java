@@ -67,6 +67,10 @@ public enum Mixins {
         .setSide(Side.BOTH)
         .addMixinClasses("minecraft.EntityItemMixin")),
 
+    AngelicaWater(new Builder().addTargetedMod(TargetedMod.ANGELICA)
+        .setSide(Side.CLIENT)
+        .addMixinClasses("angelica.BiomeVertexBlenderMixin")),
+
     BlockGrass(new Builder().addTargetedMod(TargetedMod.VANILLA)
         .addExcludedMod(TargetedMod.HODGEPODGE)
         .setSide(Side.BOTH)
