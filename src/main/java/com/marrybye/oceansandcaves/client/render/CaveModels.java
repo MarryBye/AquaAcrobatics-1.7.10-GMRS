@@ -20,6 +20,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.marrybye.oceansandcaves.OceansAndCaves;
+import com.marrybye.oceansandcaves.common.block.ModBlocks;
+import com.marrybye.oceansandcaves.common.block.cave.ICaveModel;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.relauncher.Side;
@@ -35,7 +37,7 @@ public final class CaveModels {
     private static final String[] NAMES = { "azalea", "flowering_azalea", "big_dripleaf", "big_dripleaf_partial_tilt",
         "big_dripleaf_full_tilt", "big_dripleaf_stem", "small_dripleaf_bottom", "small_dripleaf_top", "spore_blossom",
         "hanging_roots", "ice_crystal", "ember_crystal", "sulfur_crystal", "cave_vines", "cave_vines_lit",
-        "cave_vines_plant", "cave_vines_plant_lit" };
+        "cave_vines_plant", "cave_vines_plant_lit", "frogspawn" };
     private static final String[] THICKNESS = { "tip", "tip_merge", "frustum", "middle", "base" };
     private static final String[] SIDES = { "down", "up", "north", "south", "west", "east" };
 
@@ -94,6 +96,8 @@ public final class CaveModels {
             names.add("sulfur_spike_up_" + thickness);
             names.add("sulfur_spike_down_" + thickness);
         }
+        for (int meta = 0; meta < 12; meta++)
+            names.add(((ICaveModel) ModBlocks.turtleEgg).getModel(null, 0, 0, 0, meta));
         Map<String, Quad[][]> loaded = new HashMap<>();
         for (String name : names) {
             try {

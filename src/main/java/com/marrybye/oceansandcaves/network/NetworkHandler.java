@@ -1,6 +1,7 @@
 package com.marrybye.oceansandcaves.network;
 
 import com.marrybye.oceansandcaves.network.message.PacketElderGuardianEffect;
+import com.marrybye.oceansandcaves.network.message.PacketEntityLook;
 import com.marrybye.oceansandcaves.network.message.PacketFluidlog;
 import com.marrybye.oceansandcaves.network.message.PacketSendKey;
 import com.marrybye.oceansandcaves.network.message.PacketSpinAttack;
@@ -33,5 +34,6 @@ public class NetworkHandler {
             nextID(),
             Side.CLIENT);
         INSTANCE.registerMessage(PacketSwimSync.Handler.class, PacketSwimSync.class, nextID(), Side.CLIENT);
+        INSTANCE.registerMessage(PacketEntityLook.Handler.class, PacketEntityLook.class, nextID(), Side.CLIENT);
     }
 }

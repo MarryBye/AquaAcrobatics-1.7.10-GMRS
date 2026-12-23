@@ -32,6 +32,9 @@ public final class MobEffects {
     /** 1.7.10 has no free potion ids to rely on, so the cold is kept here and is gone after a restart. */
     private static final Map<EntityLivingBase, Cold> COLD = new WeakHashMap<>();
 
+    /** Upward throws that wait for the next tick. */
+    private static final Map<EntityLivingBase, Double> LIFTS = new WeakHashMap<>();
+
     private MobEffects() {}
 
     private static final class Cold {
@@ -55,7 +58,9 @@ public final class MobEffects {
     private static boolean canFreeze(EntityLivingBase target) {
         if (target.getCreatureAttribute() == EnumCreatureAttribute.UNDEAD || target instanceof EntitySnowman
             || target instanceof BiomeSpider.Frost
-            || target instanceof BiomeCreeper.Frozen) return false;
+            || target instanceof BiomeCreeper.Frozen
+            || target instanceof BiomeEnderman.Frozen
+            || target instanceof BiomeSlime.Ice) return false;
         for (int slot = 1; slot < 5; slot++) {
             ItemStack stack = target.getEquipmentInSlot(slot);
             if (stack != null && stack.getItem() instanceof ItemArmor armor
@@ -65,6 +70,7 @@ public final class MobEffects {
     }
 
     static void tick(EntityLivingBase target) {
+        if (!LIFTS.isEmpty()) throwUp(target);
         if (COLD.isEmpty()) return;
         Cold cold = COLD.get(target);
         if (cold == null) return;
@@ -95,6 +101,37 @@ public final class MobEffects {
         if (amount != 0.0D) {
             speed.applyModifier(new AttributeModifier(SLOWDOWN, "Freezing slowdown", amount, 0).setSaved(false));
         }
+    }
+
+    /** Arrows and thrown things do nothing to a skin of stone. */
+    static boolean bounces(EntityLivingBase target, DamageSource source) {
+        if (!source.isProjectile()) return false;
+        if (!target.worldObj.isRemote) target.playSound("dig.stone", 0.8F, 1.4F);
+        return true;
+    }
+
+    /** Throws the target towards a mob. */
+    static void pull(EntityLivingBase target, EntityLivingBase to, double speed) {
+        double x = to.posX - target.posX;
+        double z = to.posZ - target.posZ;
+        double distance = Math.sqrt(x * x + z * z);
+        if (distance < 1.5D) return;
+        target.motionX = x / distance * speed;
+        target.motionY = 0.35D;
+        target.motionZ = z / distance * speed;
+        target.velocityChanged = true;
+    }
+
+    /** Throws the target into the air a tick later: the knockback of the damage would cap the speed. */
+    static void lift(EntityLivingBase target, double speed) {
+        LIFTS.put(target, speed);
+    }
+
+    private static void throwUp(EntityLivingBase target) {
+        Double speed = LIFTS.remove(target);
+        if (speed == null || !target.isEntityAlive()) return;
+        target.motionY = Math.max(target.motionY, speed);
+        target.velocityChanged = true;
     }
 
     /** Acid eats the worn armour. */

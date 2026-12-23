@@ -9,6 +9,7 @@ import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.SidedProxy;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLLoadCompleteEvent;
+import cpw.mods.fml.common.event.FMLMissingMappingsEvent;
 import cpw.mods.fml.common.event.FMLModIdMappingEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
@@ -69,6 +70,14 @@ public class OceansAndCaves {
     @Mod.EventHandler
     public void onMappings(FMLModIdMappingEvent evt) {
         proxy.onMappings();
+    }
+
+    /** The bucket of the sulfur cube went when the cube became a kind of slime; old worlds must not ask about it. */
+    @Mod.EventHandler
+    public void onMissingMappings(FMLMissingMappingsEvent evt) {
+        for (FMLMissingMappingsEvent.MissingMapping mapping : evt.get()) {
+            if (mapping.name.equals("oceansandcaves:sulfur_cube_bucket")) mapping.ignore();
+        }
     }
 
     @Mod.EventHandler

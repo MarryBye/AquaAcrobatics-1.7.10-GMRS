@@ -18,17 +18,21 @@ import com.marrybye.oceansandcaves.client.particle.ParticleNoxiousCloud;
 import com.marrybye.oceansandcaves.client.particle.ParticleSpore;
 import com.marrybye.oceansandcaves.client.particle.ParticleSprites;
 import com.marrybye.oceansandcaves.client.particle.ParticleSulfurBubble;
-import com.marrybye.oceansandcaves.client.particle.ParticleSulfurGoo;
 import com.marrybye.oceansandcaves.client.render.BiomeMobRenderers;
 import com.marrybye.oceansandcaves.client.render.CaveModels;
+import com.marrybye.oceansandcaves.client.render.EntityTextures;
 import com.marrybye.oceansandcaves.client.render.RenderAxolotl;
 import com.marrybye.oceansandcaves.client.render.RenderCaveModel;
 import com.marrybye.oceansandcaves.client.render.RenderFallingStalactite;
-import com.marrybye.oceansandcaves.client.render.RenderSulfurCube;
+import com.marrybye.oceansandcaves.client.render.RenderFrog;
+import com.marrybye.oceansandcaves.client.render.RenderTadpole;
+import com.marrybye.oceansandcaves.client.render.RenderTurtle;
 import com.marrybye.oceansandcaves.common.block.AquaRenderTypes;
 import com.marrybye.oceansandcaves.common.entity.EntityAxolotl;
 import com.marrybye.oceansandcaves.common.entity.EntityFallingStalactite;
-import com.marrybye.oceansandcaves.common.entity.EntitySulfurCube;
+import com.marrybye.oceansandcaves.common.entity.EntityFrog;
+import com.marrybye.oceansandcaves.common.entity.EntityTadpole;
+import com.marrybye.oceansandcaves.common.entity.EntityTurtle;
 import com.marrybye.oceansandcaves.config.ConfigHandler;
 import com.marrybye.oceansandcaves.entity.player.IPlayerResizeable;
 import com.marrybye.oceansandcaves.network.NetworkHandler;
@@ -43,6 +47,7 @@ import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import cpw.mods.fml.common.network.FMLNetworkEvent;
 
 @SuppressWarnings("unused")
 public class ClientProxy extends CommonProxy {
@@ -104,7 +109,9 @@ public class ClientProxy extends CommonProxy {
         RenderingRegistry.registerBlockHandler(new RenderCaveModel(AquaRenderTypes.caveModelFlatItem, false));
         RenderingRegistry.registerEntityRenderingHandler(EntityFallingStalactite.class, new RenderFallingStalactite());
         RenderingRegistry.registerEntityRenderingHandler(EntityAxolotl.class, new RenderAxolotl());
-        RenderingRegistry.registerEntityRenderingHandler(EntitySulfurCube.class, new RenderSulfurCube());
+        RenderingRegistry.registerEntityRenderingHandler(EntityTurtle.class, new RenderTurtle());
+        RenderingRegistry.registerEntityRenderingHandler(EntityFrog.class, new RenderFrog());
+        RenderingRegistry.registerEntityRenderingHandler(EntityTadpole.class, new RenderTadpole());
         BiomeMobRenderers.register();
         MinecraftForge.EVENT_BUS.register(new CaveModels.Loader());
         MinecraftForge.EVENT_BUS.register(new ParticleSprites());
@@ -156,11 +163,6 @@ public class ClientProxy extends CommonProxy {
     }
 
     @Override
-    public void spawnSulfurGoo(net.minecraft.world.World world, double x, double y, double z) {
-        addNearby(new ParticleSulfurGoo(world, x, y, z), 32.0D);
-    }
-
-    @Override
     public void onMappings() {
         if (OptifineHelper.isOFPresent) {
             OptifineHelper.reloadBlockAliases();
@@ -190,6 +192,16 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void onElderGuardianCurse(boolean playSound) {
         ElderGuardianEffectHandler.trigger(playSound);
+    }
+
+    @Override
+    public void onEntityLook(int entityId, int look) {
+        EntityTextures.receive(entityId, look);
+    }
+
+    @SubscribeEvent
+    public void onDisconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        EntityTextures.clear();
     }
 
     @Override

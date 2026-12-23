@@ -3,14 +3,9 @@ package com.marrybye.oceansandcaves.common.entity;
 import java.util.List;
 import java.util.Random;
 
-import net.minecraft.block.material.Material;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityAgeable;
 import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.EnumCreatureType;
 import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.item.EntityXPOrb;
-import net.minecraft.entity.passive.EntityAnimal;
 import net.minecraft.entity.passive.EntitySquid;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
@@ -20,7 +15,6 @@ import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
-import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 
 import com.marrybye.oceansandcaves.common.block.cave.CaveDamage;
@@ -30,10 +24,9 @@ import com.marrybye.oceansandcaves.common.item.ModItems;
 
 /**
  * Axolotl of 26.4. Its brain is written out in {@link #think()} in the order of the 26.4 activities: play dead, fight,
- * breed, follow food or an adult, look for water, wander. It swims in a straight line to its goal, because 1.7.10 has
- * no path finder for water.
+ * breed, follow food or an adult, look for water, wander.
  */
-public class EntityAxolotl extends EntityAnimal implements SwimSync.Swimmer {
+public class EntityAxolotl extends EntityAmphibian {
 
     public static final String[] VARIANTS = { "lucy", "wild", "gold", "cyan", "blue" };
 
@@ -58,24 +51,16 @@ public class EntityAxolotl extends EntityAnimal implements SwimSync.Swimmer {
     private static final double SUPPORT_RANGE = 20.0D;
 
     private int playDeadTicks;
-    private double slowX;
-    private double slowZ;
+
     private int moisture = MAX_MOISTURE;
     private int huntingCooldown;
     private int attackCooldown;
     private int chaseTicks;
-    private int matingTicks;
+
     private EntityLivingBase prey;
 
-    private boolean hasGoal;
-    private double goalX;
-    private double goalY;
-    private double goalZ;
-    private float goalSpeed;
-    private int goalTicks;
     private int idleTicks;
     private int waterSearchTicks;
-    private float upwards;
 
     /** Client animation factors: playing dead, in water, on the ground, moving. */
     private final float[] animation = new float[4];
@@ -84,7 +69,6 @@ public class EntityAxolotl extends EntityAnimal implements SwimSync.Swimmer {
     public EntityAxolotl(World world) {
         super(world);
         setSize(0.75F, 0.42F);
-        this.stepHeight = 1.0F;
     }
 
     @Override
@@ -99,12 +83,6 @@ public class EntityAxolotl extends EntityAnimal implements SwimSync.Swimmer {
     protected void applyEntityAttributes() {
         super.applyEntityAttributes();
         getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(14.0D);
-        getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(1.0D);
-    }
-
-    @Override
-    protected boolean isAIEnabled() {
-        return true;
     }
 
     public int getVariant() {
@@ -173,58 +151,12 @@ public class EntityAxolotl extends EntityAnimal implements SwimSync.Swimmer {
 
     // --- spawning ----------------------------------------------------------------------------------------------------
 
-    /** Axolotls have a cap of their own in 26.4 and must not take the places of land animals. */
-    @Override
-    public boolean isCreatureType(EnumCreatureType type, boolean forSpawnCount) {
-        return !forSpawnCount && super.isCreatureType(type, false);
-    }
-
     @Override
     public boolean canDespawn() {
         return !isFromBucket() && !hasCustomNameTag() && !getLeashed();
     }
 
     // --- life in water -----------------------------------------------------------------------------------------------
-
-    @Override
-    public boolean canBreatheUnderwater() {
-        return true;
-    }
-
-    @Override
-    public boolean isPushedByWater() {
-        return false;
-    }
-
-    /** The vanilla test looks at a box 0.8 blocks lower than the entity, which is nothing for such a flat animal. */
-    @Override
-    public boolean handleWaterMovement() {
-        if (this.worldObj
-            .handleMaterialAcceleration(this.boundingBox.contract(0.001D, 0.001D, 0.001D), Material.water, this)) {
-            if (!this.inWater && this.ticksExisted > 1) splash();
-            this.fallDistance = 0.0F;
-            this.inWater = true;
-            extinguish();
-        } else {
-            this.inWater = false;
-        }
-        return this.inWater;
-    }
-
-    private void splash() {
-        double speed = Math.sqrt(
-            this.motionX * this.motionX * 0.2D + this.motionY * this.motionY + this.motionZ * this.motionZ * 0.2D);
-        playSound(
-            getSplashSound(),
-            Math.min((float) speed * 0.2F, 1.0F),
-            1.0F + (this.rand.nextFloat() - this.rand.nextFloat()) * 0.4F);
-        double surface = MathHelper.floor_double(this.boundingBox.minY) + 1.0D;
-        for (int i = 0; i < 1.0F + this.width * 20.0F; i++) {
-            double x = this.posX + (this.rand.nextFloat() * 2.0F - 1.0F) * this.width;
-            double z = this.posZ + (this.rand.nextFloat() * 2.0F - 1.0F) * this.width;
-            this.worldObj.spawnParticle("splash", x, surface, z, this.motionX, this.motionY, this.motionZ);
-        }
-    }
 
     @Override
     public float getEyeHeight() {
@@ -260,100 +192,25 @@ public class EntityAxolotl extends EntityAnimal implements SwimSync.Swimmer {
         }
     }
 
-    /** The server does not tell the client whether a mob stands on the ground. */
-    public boolean isStanding() {
-        return !this.worldObj.getCollidingBoundingBoxes(this, this.boundingBox.getOffsetBoundingBox(0.0D, -0.05D, 0.0D))
-            .isEmpty();
-    }
-
     /** 26.4 {@code BinaryAnimator}: ten ticks with a sine curve at both ends. */
     public float getAnimation(int index, float partialTicks) {
         float value = this.lastAnimation[index] + (this.animation[index] - this.lastAnimation[index]) * partialTicks;
         return 0.5F - 0.5F * MathHelper.cos(value * (float) Math.PI);
     }
 
-    @Override
-    public void moveEntityWithHeading(float strafe, float forward) {
-        if (this.worldObj.isRemote) {
-            updateLimbSwing();
-            return;
-        }
-        if (!isInWater()) {
-            super.moveEntityWithHeading(strafe, forward);
-            return;
-        }
-        // 26.4 travelInWater: no gravity and a drag of 0.9.
-        moveFlying(strafe, forward, getAIMoveSpeed());
-        this.motionY += this.upwards * getAIMoveSpeed();
-        moveEntity(this.motionX, this.motionY, this.motionZ);
-        this.motionX *= 0.9D;
-        this.motionY *= 0.9D;
-        this.motionZ *= 0.9D;
-        updateLimbSwing();
-    }
-
-    private void updateLimbSwing() {
-        this.prevLimbSwingAmount = this.limbSwingAmount;
-        double dx = this.posX - this.prevPosX;
-        double dz = this.posZ - this.prevPosZ;
-        float distance = Math.min(MathHelper.sqrt_double(dx * dx + dz * dz) * 4.0F, 1.0F);
-        this.limbSwingAmount += (distance - this.limbSwingAmount) * 0.4F;
-        this.limbSwing += this.limbSwingAmount;
-    }
-
     // --- brain -------------------------------------------------------------------------------------------------------
 
-    private final SwimSync swimSync = new SwimSync(this);
-
-    @Override
-    public SwimSync aqua$getSwimSync() {
-        return this.swimSync;
+    private float huntingSpeed() {
+        return isInWater() ? 0.6F : landSpeed();
     }
 
     @Override
-    public void setPositionAndRotation2(double x, double y, double z, float yaw, float pitch, int steps) {
-        if (!this.swimSync.ignoresTracker()) super.setPositionAndRotation2(x, y, z, yaw, pitch, steps);
+    protected boolean staysNearby() {
+        return false;
     }
 
     @Override
-    public void setRotationYawHead(float yaw) {
-        if (!this.swimSync.ignoresTracker()) super.setRotationYawHead(yaw);
-    }
-
-    @Override
-    public void onUpdate() {
-        super.onUpdate();
-        this.swimSync.tick();
-    }
-
-    /** The body follows the smooth yaw instead of snapping to it when the mob starts to move. */
-    @Override
-    protected float func_110146_f(float yaw, float distance) {
-        if (!this.worldObj.isRemote) return super.func_110146_f(yaw, distance);
-        this.renderYawOffset = this.rotationYaw;
-        return distance;
-    }
-
-    @Override
-    public void onLivingUpdate() {
-        this.swimSync.tickHead();
-        this.slowX = this.motionX;
-        this.slowZ = this.motionZ;
-        super.onLivingUpdate();
-    }
-
-    /**
-     * 1.7.10 stops everything slower than 0.005, 26.4 only below 0.003, and an axolotl on land moves between the two.
-     */
-    @Override
-    protected void updateAITasks() {
-        this.motionX = SwimSync.keepSlow(this.motionX, this.slowX);
-        this.motionZ = SwimSync.keepSlow(this.motionZ, this.slowZ);
-        this.entityAge++;
-        this.worldObj.theProfiler.startSection("axolotl");
-        despawnEntity();
-        getEntitySenses().clearSensingCache();
-        getLookHelper().onUpdateLook();
+    protected void think() {
         if (this.huntingCooldown > 0) this.huntingCooldown--;
         if (this.attackCooldown > 0) this.attackCooldown--;
         if (this.playDeadTicks > 0) {
@@ -362,35 +219,17 @@ public class EntityAxolotl extends EntityAnimal implements SwimSync.Swimmer {
             this.hasGoal = false;
         }
         setPlayingDead(this.playDeadTicks > 0);
-        if (this.playDeadTicks <= 0) think();
-        followGoal();
-        this.worldObj.theProfiler.endSection();
-    }
-
-    private float speed(float inWater) {
-        return isInWater() ? inWater : 0.15F;
-    }
-
-    private void think() {
+        if (this.playDeadTicks > 0) return;
         if (isInLove()) {
             stopHunting(false);
             if (seekPartner()) return;
-        } else {
-            this.matingTicks = 0;
-            if (hunt()) return;
-        }
-        EntityPlayer feeder = findFeeder();
-        if (feeder != null) {
-            if (getDistanceSqToEntity(feeder) > 6.25D) goTo(feeder, speed(0.5F));
-            else this.hasGoal = false;
-            getLookHelper().setLookPositionWithEntity(feeder, 30.0F, 30.0F);
-            return;
-        }
+        } else if (hunt()) return;
+        if (followFeeder()) return;
         if (isChild() && followAdult()) return;
         if (this.hasGoal) return;
         if (!isInWater() && --this.waterSearchTicks <= 0) {
             this.waterSearchTicks = 20;
-            if (findWater()) return;
+            if (findWater(6)) return;
         }
         if (--this.idleTicks <= 0) {
             this.idleTicks = 10 + this.rand.nextInt(isInWater() ? 40 : 100);
@@ -437,7 +276,7 @@ public class EntityAxolotl extends EntityAnimal implements SwimSync.Swimmer {
             stopHunting(true);
             return false;
         }
-        goTo(this.prey, speed(0.6F));
+        goTo(this.prey, huntingSpeed());
         double reach = this.width * 2.0F * this.width * 2.0F + this.prey.width;
         if (this.attackCooldown <= 0
             && getDistanceSq(this.prey.posX, this.prey.boundingBox.minY, this.prey.posZ) <= Math.max(reach, 1.5D)) {
@@ -467,44 +306,14 @@ public class EntityAxolotl extends EntityAnimal implements SwimSync.Swimmer {
         player.removePotionEffect(Potion.digSlowdown.id);
     }
 
-    private boolean seekPartner() {
-        EntityAxolotl partner = null;
-        double nearest = 64.0D;
-        for (EntityAxolotl other : nearbyAxolotls(8.0D)) {
-            double distance = getDistanceSqToEntity(other);
-            if (other != this && other.isInLove() && distance < nearest) {
-                nearest = distance;
-                partner = other;
-            }
-        }
-        if (partner == null) {
-            this.matingTicks = 0;
-            return false;
-        }
-        goTo(partner, isInWater() ? 0.5F : 0.15F);
-        if (++this.matingTicks >= 60 && nearest < 9.0D) {
-            this.matingTicks = 0;
-            breed(partner);
-        }
-        return true;
-    }
-
-    private void breed(EntityAxolotl partner) {
+    @Override
+    protected void breed(EntityAmphibian partner) {
         EntityAxolotl baby = createChild(partner);
-        setGrowingAge(6000);
-        partner.setGrowingAge(6000);
-        resetInLove();
-        partner.resetInLove();
+        finishBreeding(partner);
         baby.setGrowingAge(-24000);
         baby.setLocationAndAngles(this.posX, this.posY, this.posZ, 0.0F, 0.0F);
         baby.func_110163_bv();
         this.worldObj.spawnEntityInWorld(baby);
-        this.worldObj.setEntityState(this, (byte) 18);
-        if (this.worldObj.getGameRules()
-            .getGameRuleBooleanValue("doMobLoot")) {
-            this.worldObj.spawnEntityInWorld(
-                new EntityXPOrb(this.worldObj, this.posX, this.posY, this.posZ, 1 + this.rand.nextInt(7)));
-        }
     }
 
     @Override
@@ -516,21 +325,11 @@ public class EntityAxolotl extends EntityAnimal implements SwimSync.Swimmer {
         return baby;
     }
 
-    @SuppressWarnings("unchecked")
-    private List<EntityAxolotl> nearbyAxolotls(double range) {
-        return this.worldObj.getEntitiesWithinAABB(EntityAxolotl.class, this.boundingBox.expand(range, range, range));
-    }
-
-    private EntityPlayer findFeeder() {
-        EntityPlayer player = this.worldObj.getClosestPlayerToEntity(this, 10.0D);
-        return player != null && isBreedingItem(player.getCurrentEquippedItem()) ? player : null;
-    }
-
     private boolean followAdult() {
         if (this.hasGoal || this.ticksExisted % 10 != 0) return false;
-        EntityAxolotl adult = null;
+        EntityAmphibian adult = null;
         double nearest = 256.0D;
-        for (EntityAxolotl other : nearbyAxolotls(16.0D)) {
+        for (EntityAmphibian other : nearby(16.0D)) {
             double distance = getDistanceSqToEntity(other);
             if (!other.isChild() && distance < nearest) {
                 nearest = distance;
@@ -538,126 +337,11 @@ public class EntityAxolotl extends EntityAnimal implements SwimSync.Swimmer {
             }
         }
         if (adult == null || nearest < 25.0D) return false;
-        goTo(adult, speed(0.6F));
+        goTo(adult, huntingSpeed());
         return true;
     }
 
-    private boolean findWater() {
-        int x = MathHelper.floor_double(this.posX);
-        int y = MathHelper.floor_double(this.posY);
-        int z = MathHelper.floor_double(this.posZ);
-        int nearest = Integer.MAX_VALUE;
-        for (int dx = -6; dx <= 6; dx++) {
-            for (int dy = -3; dy <= 3; dy++) {
-                for (int dz = -6; dz <= 6; dz++) {
-                    int distance = dx * dx + dy * dy * 2 + dz * dz;
-                    if (distance >= nearest || !isWater(x + dx, y + dy, z + dz)
-                        || isWater(x + dx, y + dy + 1, z + dz)
-                        || this.worldObj.getBlock(x + dx, y + dy + 1, z + dz)
-                            .isOpaqueCube())
-                        continue;
-                    nearest = distance;
-                    setGoal(x + dx + 0.5D, y + dy, z + dz + 0.5D, 0.15F, 200);
-                }
-            }
-        }
-        return nearest != Integer.MAX_VALUE;
-    }
-
-    private void wander() {
-        for (int i = 0; i < 10; i++) {
-            int x = MathHelper.floor_double(this.posX) + this.rand.nextInt(21) - 10;
-            int y = MathHelper.floor_double(this.posY) + this.rand.nextInt(15) - 7;
-            int z = MathHelper.floor_double(this.posZ) + this.rand.nextInt(21) - 10;
-            if (!this.worldObj.blockExists(x, y, z)) continue;
-            if (isInWater()) {
-                if (!isWater(x, y, z) || !canReach(x + 0.5D, y + 0.3D, z + 0.5D)) continue;
-                setGoal(x + 0.5D, y + 0.3D, z + 0.5D, 0.5F, 120);
-            } else {
-                y = MathHelper.floor_double(this.posY);
-                setGoal(x + 0.5D, y, z + 0.5D, 0.15F, 80);
-            }
-            return;
-        }
-    }
-
-    private boolean isWater(int x, int y, int z) {
-        return this.worldObj.blockExists(x, y, z) && this.worldObj.getBlock(x, y, z)
-            .getMaterial() == Material.water;
-    }
-
-    private boolean canReach(double x, double y, double z) {
-        return this.worldObj.rayTraceBlocks(
-            Vec3.createVectorHelper(this.posX, this.posY + this.height * 0.5D, this.posZ),
-            Vec3.createVectorHelper(x, y, z)) == null;
-    }
-
     // --- movement ----------------------------------------------------------------------------------------------------
-
-    private void goTo(Entity entity, float speed) {
-        setGoal(entity.posX, entity.boundingBox.minY + entity.height * 0.3D, entity.posZ, speed, 40);
-    }
-
-    private void setGoal(double x, double y, double z, float speed, int ticks) {
-        this.hasGoal = true;
-        this.goalX = x;
-        this.goalY = y;
-        this.goalZ = z;
-        this.goalSpeed = speed;
-        this.goalTicks = ticks;
-    }
-
-    /** 26.4 {@code SmoothSwimmingMoveControl} with the values of the axolotl: 85, 10, 0.1 and 0.5. */
-    private void followGoal() {
-        this.moveStrafing = 0.0F;
-        this.upwards = 0.0F;
-        double dx = this.goalX - this.posX;
-        double dy = this.goalY - this.posY;
-        double dz = this.goalZ - this.posZ;
-        double flat = Math.sqrt(dx * dx + dz * dz);
-        // Water below the rim of a pool is reached only by stepping over the rim.
-        double near = !isInWater() && dy < -0.5D ? 0.1D : 0.4D;
-        boolean arrived = flat < near && (Math.abs(dy) < 0.5D || !isInWater());
-        if (this.hasGoal && (arrived || --this.goalTicks <= 0)) this.hasGoal = false;
-        if (!this.hasGoal) {
-            setAIMoveSpeed(0.0F);
-            if (isInWater()) this.rotationPitch = turn(this.rotationPitch, 0.0F, 5.0F);
-            return;
-        }
-        float wantedYaw = (float) (Math.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
-        if (flat > 0.05D) this.rotationYaw = turn(this.rotationYaw, wantedYaw, 10.0F);
-        this.renderYawOffset = this.rotationYaw;
-        this.rotationYawHead = this.rotationYaw;
-        float speed = this.goalSpeed
-            * (float) getEntityAttribute(SharedMonsterAttributes.movementSpeed).getAttributeValue();
-        if (isInWater()) {
-            setAIMoveSpeed(speed * 0.1F);
-            float wantedPitch = MathHelper
-                .clamp_float((float) (-Math.atan2(dy, flat) * 180.0D / Math.PI), -85.0F, 85.0F);
-            this.rotationPitch = turn(this.rotationPitch, wantedPitch, 5.0F);
-            float pitch = this.rotationPitch * (float) Math.PI / 180.0F;
-            setMoveForward(MathHelper.cos(pitch) * speed);
-            this.upwards = -MathHelper.sin(pitch) * speed;
-            // At the edge of a pool the goal may lie above the water.
-            if (this.isCollidedHorizontally && dy > 0.0D && !isWaterAbove()) this.motionY = 0.3D;
-        } else {
-            float left = Math.abs(MathHelper.wrapAngleTo180_float(this.rotationYaw - wantedYaw));
-            float turning = 1.0F - MathHelper.clamp_float((left - 10.0F) / 50.0F, 0.0F, 1.0F);
-            this.rotationPitch = 0.0F;
-            setAIMoveSpeed(speed * 0.5F * turning);
-        }
-    }
-
-    private boolean isWaterAbove() {
-        return isWater(
-            MathHelper.floor_double(this.posX),
-            MathHelper.floor_double(this.posY) + 1,
-            MathHelper.floor_double(this.posZ));
-    }
-
-    private static float turn(float from, float to, float limit) {
-        return from + MathHelper.clamp_float(MathHelper.wrapAngleTo180_float(to - from), -limit, limit);
-    }
 
     // --- damage ------------------------------------------------------------------------------------------------------
 
@@ -737,10 +421,5 @@ public class EntityAxolotl extends EntityAnimal implements SwimSync.Swimmer {
     @Override
     protected String getSplashSound() {
         return "oceansandcaves:entity.axolotl.splash";
-    }
-
-    @Override
-    public net.minecraft.item.ItemStack getPickedResult(net.minecraft.util.MovingObjectPosition target) {
-        return com.marrybye.oceansandcaves.common.item.ItemSpawnEgg.of(this);
     }
 }

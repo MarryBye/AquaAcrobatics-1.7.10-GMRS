@@ -13,6 +13,7 @@ import net.minecraft.world.Explosion;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 
+import com.marrybye.oceansandcaves.common.block.cave.BlockSpeleothem;
 import com.marrybye.oceansandcaves.common.block.cave.CaveBlocks;
 import com.marrybye.oceansandcaves.common.item.ItemSpawnEgg;
 import com.marrybye.oceansandcaves.common.world.cave.CaveVegetation;
@@ -56,7 +57,7 @@ public abstract class BiomeCreeper extends EntityCreeper {
         }
     }
 
-    /** Swamp: slime comes out. */
+    /** Swamp: small mud slimes come out. */
     public static class Bog extends BiomeCreeper {
 
         public Bog(World world) {
@@ -68,7 +69,7 @@ public abstract class BiomeCreeper extends EntityCreeper {
             MobEffects.cloud(world, this.posX, this.posY, this.posZ, 3.0D, 0x5A6B36);
             int count = 1 + this.rand.nextInt(2);
             for (int i = 0; i < count; i++) {
-                EntitySlime slime = new EntitySlime(world);
+                EntitySlime slime = new BiomeSlime.Mud(world);
                 NBTTagCompound tag = new NBTTagCompound();
                 slime.writeToNBT(tag);
                 tag.setInteger("Size", 0);
@@ -192,6 +193,79 @@ public abstract class BiomeCreeper extends EntityCreeper {
             MobEffects.potion(target, Potion.confusion, 100 + (int) (100.0F * power), 0);
             MobEffects.potion(target, Potion.poison, 40 + (int) (60.0F * power), 0);
             MobEffects.corrode(target, 2 + (int) (12.0F * power));
+        }
+    }
+
+    /** Jungle: vines hold everybody and grow on the walls. */
+    public static class Vine extends BiomeCreeper {
+
+        private static final int RADIUS = 5;
+
+        public Vine(World world) {
+            super(world);
+        }
+
+        @Override
+        protected void onExplosion(WorldServer world, Explosion explosion, boolean griefing) {
+            MobEffects.cloud(world, this.posX, this.posY, this.posZ, 3.0D, 0x4F8A2A);
+            if (!griefing) return;
+            for (int i = 0; i < 120; i++) {
+                int x = MathHelper.floor_double(this.posX) + this.rand.nextInt(2 * RADIUS + 1) - RADIUS;
+                int y = MathHelper.floor_double(this.posY) + this.rand.nextInt(5) - 1;
+                int z = MathHelper.floor_double(this.posZ) + this.rand.nextInt(2 * RADIUS + 1) - RADIUS;
+                if (!world.isAirBlock(x, y, z)) continue;
+                int sides = (holdsVine(world, x, y, z + 1) ? 1 : 0) | (holdsVine(world, x - 1, y, z) ? 2 : 0)
+                    | (holdsVine(world, x, y, z - 1) ? 4 : 0)
+                    | (holdsVine(world, x + 1, y, z) ? 8 : 0);
+                if (sides != 0) world.setBlock(x, y, z, Blocks.vine, sides, 2);
+            }
+        }
+
+        private static boolean holdsVine(World world, int x, int y, int z) {
+            return world.getBlock(x, y, z)
+                .isNormalCube();
+        }
+
+        @Override
+        protected void onBlast(EntityLivingBase target, float power) {
+            MobEffects.potion(target, Potion.moveSlowdown, 40 + (int) (100.0F * power), 3);
+        }
+    }
+
+    /** Mesa: throws everybody into the air. */
+    public static class Canyon extends BiomeCreeper {
+
+        public Canyon(World world) {
+            super(world);
+        }
+
+        @Override
+        protected void onExplosion(WorldServer world, Explosion explosion, boolean griefing) {
+            MobEffects.cloud(world, this.posX, this.posY, this.posZ, 3.0D, 0xB0623A);
+        }
+
+        @Override
+        protected void onBlast(EntityLivingBase target, float power) {
+            MobEffects.lift(target, 0.6D + 0.4D * power);
+        }
+    }
+
+    /** Dripstone caves: shakes stalactites off the ceiling. */
+    public static class Dripstone extends BiomeCreeper {
+
+        public Dripstone(World world) {
+            super(world);
+        }
+
+        @Override
+        protected void onExplosion(WorldServer world, Explosion explosion, boolean griefing) {
+            MobEffects.cloud(world, this.posX, this.posY, this.posZ, 3.0D, 0x8F7564);
+            if (griefing) BlockSpeleothem.shake(world, this.posX, this.posY, this.posZ, 6);
+        }
+
+        @Override
+        protected void onBlast(EntityLivingBase target, float power) {
+            MobEffects.potion(target, Potion.digSlowdown, 100 + (int) (100.0F * power), 1);
         }
     }
 }

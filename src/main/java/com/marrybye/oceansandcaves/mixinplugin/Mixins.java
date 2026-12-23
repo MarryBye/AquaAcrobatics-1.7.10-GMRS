@@ -50,6 +50,7 @@ public enum Mixins {
             "minecraft.client.ItemRendererMixin",
             "minecraft.client.ModelBipedMixin",
             "minecraft.client.RenderBoatMixin",
+            "minecraft.client.RenderMixin",
             "minecraft.client.RenderPlayerMixin",
             "minecraft.client.EntityOtherPlayerMPMixin",
             "minecraft.client.PlayerControllerMPMixin",

@@ -19,12 +19,12 @@ The mod adds the modern ocean set to 1.7.10 world generation:
 - buried treasure maps in shipwreck map chests and ocean ruin chests, with a target marker, a real buried treasure chest containing the heart of the sea, and distinct unclaimed targets across generated maps;
 - nautilus shells from drowned and as a fishing treasure catch;
 - working bubble columns from magma blocks and soul sand, with downward columns above magma and upward columns above soul sand;
-- modern squid and fish spawning: a real limit on squid instead of hundreds, fish in rivers, and configurable limits for both;
+- modern squid and fish spawning: squid only in oceans and rivers and never in swamps, fish in rivers, and a configurable limit for fish;
 - modern fishing: quicker bites, a fish trail visible from any casting distance, treasure only in open water, and modern loot chances for Luck of the Sea and Lure;
 - a red pointer on the edge of a map that shows where you are and which way you face when you are outside it;
 - sponges that absorb water and dry out in the Nether. A vanilla sponge works the same way and becomes a wet sponge of this mod; vanilla sponges placed by other world generators are replaced, and both kinds craft into each other.
 
-All textures and entity models are adapted from the Minecraft 26.4 assets and the original sources. The original monsters are recoloured from them by `tools/MobTextures.java`. Every feature has a config option. The in-game config screen is built on MBUI and exposes all options under General, Movement, Water, Miscellaneous, Ocean, Caves, Fluid Logging, Integration, and Identifiers. The General category also has an `enableDebugLogging` toggle, off by default.
+All textures and entity models are adapted from the Minecraft 26.4 assets and the original sources. The original monsters and the looks of the animals are recoloured from them by `tools/MobTextures.java` and `tools/AnimalTextures.java`. Every feature has a config option. The in-game config screen is built on MBUI and exposes all options under General, Movement, Water, Miscellaneous, Ocean, Caves, Fluid Logging, Integration, and Identifiers. The General category also has an `enableDebugLogging` toggle, off by default.
 
 ## Caves
 
@@ -34,11 +34,10 @@ Large halls and long winding tunnels of modern versions are added to the ordinar
 - dripstone caves: stalactites, stalagmites, columns, and large speleothems. Stalagmites hurt, stalactites fall;
 - ice caves, the only caves under snowy biomes: packed ice, calcite, icicles, ice crystals, brittle ice, and crevasses. Lava under snowy land is frozen;
 - hot caves, the only caves under hot biomes: scorched stone, red dripstone, ember crystals, magma, lava pools and springs at every height, and cracks with lava under a brittle crust. Modern Minecraft has no such caves, this kind is original;
-- sulfur caves: large caves of sulfur and cinnabar with sulfur spikes, green pools, noxious gas, sulfur crystals, and sulfur cubes. They lie here and there under forests, mountains, and oceans. On land they show as sulfur lakes, some with geysers, and below every such lake there is a sulfur cave. On the sea floor they show as patches of sulfur with chimneys, spikes, and geysers that reach the surface.
+- sulfur caves: large caves of sulfur and cinnabar with sulfur spikes, green pools, noxious gas, sulfur crystals, and sulfur slimes. They lie here and there under forests, mountains, and oceans. On land they show as sulfur lakes, some with geysers, and below every such lake there is a sulfur cave. On the sea floor they show as patches of sulfur with chimneys, spikes, and geysers that reach the surface.
 
 Potent sulfur under one to four water sources makes gas that causes nausea. With a magma block below it erupts from time to time, with a lava source below it erupts without a pause. Each block of water makes the geyser six blocks higher. With magma or lava below, it also works under deep water, which Minecraft 26.4 does not do.
 
-A sulfur cube swallows a block that a player gives it or that lies on the ground, and turns into a ball. The block decides how it rolls, bounces, or floats; TNT explodes, blue ice freezes water, magma burns. Shears take the block out, an empty bucket picks the cube up.
 
 Sulfur, cinnabar, packed ice bricks, snow bricks, and scorched stone come with slabs, stairs, and walls.
 
@@ -48,7 +47,7 @@ The shape of the caves stays as it is in world types that bring their own caves,
 
 ## Monsters of the biomes
 
-Deserts, swamps, snow, and the special caves have their own zombies, skeletons, spiders, and creepers. Forests, plains, savannas, and ordinary caves keep the vanilla ones.
+Deserts, swamps, snow, jungles, mesas, and the special caves have their own zombies, skeletons, spiders, creepers, endermen, and slimes. Forests, plains, savannas, and ordinary caves keep the vanilla ones. All of them have the health and damage of the vanilla mob; only their abilities differ. Every one of them has two textures and gets one by chance.
 
 | Place | Zombie | Skeleton | Spider | Creeper |
 | --- | --- | --- | --- | --- |
@@ -58,10 +57,49 @@ Deserts, swamps, snow, and the special caves have their own zombies, skeletons, 
 | Lush caves | Overgrown: poison and a spore cloud | Sprouted: poison | Moss: poison | Blooming: poison, breaks no blocks, spreads moss |
 | Hot caves | Scorched: fire, water hurts it | Charred: burning arrows | Ember: fire | Magma: fire |
 | Sulfur caves | Corroded: acid wears armour | Caustic: acid arrows | Acid: acid | Sulfur: nausea, poison, and acid |
+| Jungle | Entangled: climbs walls, its vines hold the prey | Vinebound: arrows pull the prey over | Vine: leaps from afar, slowness | Vine: holds everybody, grows vines on walls |
+| Mesa | Claybound: no knockback, throws far | Drifter: heavy arrows | Canyon: mining fatigue | Canyon: throws everybody into the air |
+| Dripstone caves | Petrified: arrows bounce off, mining fatigue | Calcified: mining fatigue and weakness | Dripstone: arrows bounce off, weakness | Dripstone: mining fatigue, shakes stalactites off the ceiling |
 
-Husks, parched, bogged, strays, and frostbites come from Minecraft 26.4, the others are original. The creative tab holds a spawn egg for every mob of the mod. In these places they replace all vanilla zombies, skeletons, spiders, and creepers that spawn on their own; monster spawners keep their mobs. With Et Futurum Requiem only one kind of husk and stray spawns, the one of this mod.
+| Place | Enderman |
+| --- | --- |
+| Desert | Sand: blindness, also by the cloud it leaves when it teleports in a fight |
+| Swamp | Bog: does not fear water, slowness |
+| Snow and ice caves | Frozen: freezing, also by its cloud |
+| Lush caves | Blooming: poison, also by its cloud |
+| Hot caves | Magma: fire, does not burn |
+| Sulfur caves | Sulfur: acid, its cloud gives nausea |
+| Jungle | Vine: pulls the prey over from afar, rain does not hurt it |
+| Mesa | Canyon: changes places with whom it hits |
+| Dripstone caves | Dripstone: mining fatigue, shakes stalactites off the ceiling |
+
+| Place | Slime |
+| --- | --- |
+| Desert | Sand: blindness |
+| Swamp | Mud: slowness |
+| Snow and ice caves | Ice: freezing |
+| Lush caves | Moss: poison, heals itself |
+| Hot caves | Ember: fire, does not burn |
+| Sulfur caves | Sulfur: eats armour, leaves a cloud that gives nausea. It has the look of the sulfur cube of Minecraft 26.4 |
+| Jungle | Vine: holds the prey for a moment |
+| Mesa | Clay: throws the prey into the air |
+| Dripstone caves | Dripstone: arrows bounce off, mining fatigue |
+
+These slimes need darkness instead of a slime chunk. The smallest ones are harmless.
+
+Husks, parched, bogged, strays, and frostbites come from Minecraft 26.4, the others are original. The creative tab holds a spawn egg for every mob of the mod. In these places they replace all vanilla zombies, skeletons, spiders, creepers, endermen, and slimes that spawn on their own; monster spawners keep their mobs. With Et Futurum Requiem only one kind of husk and stray spawns, the one of this mod.
 
 Special Mobs runs next to the mod. It turns vanilla monsters into its special ones and leaves the monsters of the biomes as they are.
+
+## Turtles and frogs
+
+Turtles live on sandy beaches, swim, and lie in the sun. Seagrass tempts and breeds them. The turtle that carries the eggs goes back to its home beach and buries one to four of them there; they hatch only on sand, mostly at the end of the night, and break when somebody jumps on them. A young turtle drops a scute when it is grown up. Five scutes make a turtle shell, a helmet that gives ten seconds of water breathing under water.
+
+Frogs live in swamps and mangrove swamps. They croak, jump far, and catch the smallest slimes with their tongue. Slime balls breed them, then they lay spawn on water. Tadpoles hatch from it, fit into a water bucket, and grow into a frog that has the look of the place where it grew up. Options in the Ocean category turn the spawning of turtles and frogs off.
+
+## Animals by climate and place
+
+Cows, pigs, chickens, sheep, and wolves have two looks each for cold, temperate, and warm places. Squid and turtles have two more for every desert, swamp, jungle, and mesa; bats, frogs, and tadpoles also for every special cave. The look depends on where the animal appeared, stays with it, and passes to its children. It is only a texture: drops, health, and breeding are the same, and one temperate look is the texture of the resource pack. Sheep keep the colour of their wool; only the skin differs. An option in the Miscellaneous category turns the looks off.
 
 ## Fluid logging
 

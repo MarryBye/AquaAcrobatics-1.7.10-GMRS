@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.marrybye.oceansandcaves.common.entity.mob.BiomeMobSpawns;
 
-/** Zombies, skeletons, spiders and creepers of the biomes and caves. */
+/** Zombies, skeletons, spiders, creepers and endermen of the biomes and caves. */
 @Mixin(WorldServer.class)
 public abstract class WorldServerMixin {
 

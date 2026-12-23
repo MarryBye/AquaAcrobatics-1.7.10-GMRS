@@ -256,4 +256,60 @@ public abstract class BiomeSkeleton extends EntitySkeleton {
             MobEffects.corrode(target, 6);
         }
     }
+
+    /** Jungle: a vine on the arrow pulls the prey to the skeleton. */
+    public static class Vinebound extends BiomeSkeleton {
+
+        private EntityLivingBase caught;
+
+        public Vinebound(World world) {
+            super(world);
+        }
+
+        /** Pulls a tick later: the knockback of the arrow follows after the hit. */
+        @Override
+        protected void onArrowHit(EntityLivingBase target) {
+            this.caught = target;
+        }
+
+        @Override
+        public void onLivingUpdate() {
+            super.onLivingUpdate();
+            if (this.caught == null || this.worldObj.isRemote) return;
+            if (this.caught.isEntityAlive() && this.caught.worldObj == this.worldObj) {
+                MobEffects.pull(this.caught, this, 0.9D);
+            }
+            this.caught = null;
+        }
+    }
+
+    /** Mesa: heavy arrows. */
+    public static class Drifter extends BiomeSkeleton {
+
+        public Drifter(World world) {
+            super(world);
+        }
+
+        @Override
+        protected void onShoot(EntityArrow arrow) {
+            arrow.setKnockbackStrength(2);
+        }
+
+        @Override
+        protected void onArrowHit(EntityLivingBase target) {}
+    }
+
+    /** Dripstone caves: stiff arms. */
+    public static class Calcified extends BiomeSkeleton {
+
+        public Calcified(World world) {
+            super(world);
+        }
+
+        @Override
+        protected void onArrowHit(EntityLivingBase target) {
+            MobEffects.potion(target, Potion.digSlowdown, 200, 0);
+            MobEffects.potion(target, Potion.weakness, 100, 0);
+        }
+    }
 }

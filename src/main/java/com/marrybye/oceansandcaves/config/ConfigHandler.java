@@ -126,6 +126,11 @@ public final class ConfigHandler {
             "WorldProvider class names where the custom fog is disabled.");
         MiscellaneousConfig.floatingItems = configuration
             .getBoolean("floatingItems", CATEGORY_MISCELLANEOUS, true, "Let dropped items float in water.");
+        MiscellaneousConfig.climateAnimals = configuration.getBoolean(
+            "climateAnimals",
+            CATEGORY_MISCELLANEOUS,
+            true,
+            "Cows, pigs, chickens, sheep, wolves, squid, bats, turtles, frogs and tadpoles look different by climate and place.");
         MiscellaneousConfig.BoatId = configuration
             .getInt("boatId", CATEGORY_MISCELLANEOUS, 29, 0, 31, "DataWatcher id used for boat state.");
         MiscellaneousConfig.poseId = configuration
@@ -165,20 +170,17 @@ public final class ConfigHandler {
             "Show a player outside a map as a pointer on its edge.");
         OceanConfig.spawnFish = configuration
             .getBoolean("spawnFish", CATEGORY_OCEAN, true, "Spawn fish in ocean biomes.");
+        OceanConfig.spawnTurtles = configuration
+            .getBoolean("spawnTurtles", CATEGORY_OCEAN, true, "Spawn turtles on the sand of beaches.");
+        OceanConfig.spawnFrogs = configuration
+            .getBoolean("spawnFrogs", CATEGORY_OCEAN, true, "Spawn frogs and tadpoles in swamps and mangrove swamps.");
         OceanConfig.maxFish = configuration
-            .getInt("maxFish", CATEGORY_OCEAN, 24, 0, 100, "Fish around a player before new schools stop spawning.");
+            .getInt("maxFish", CATEGORY_OCEAN, 20, 0, 100, "Fish around a player before new schools stop spawning.");
         OceanConfig.modernSquidSpawning = configuration.getBoolean(
             "modernSquidSpawning",
             CATEGORY_OCEAN,
             true,
-            "Modern squid rules: only in oceans and rivers. Squid and other water creatures get a cap around each player.");
-        OceanConfig.maxSquid = configuration.getInt(
-            "maxSquid",
-            CATEGORY_OCEAN,
-            5,
-            0,
-            100,
-            "Squid around a player before new ones stop spawning. Needs modernSquidSpawning.");
+            "Modern squid rules: only in oceans and rivers, near the surface.");
         OceanConfig.spawnDrowned = configuration
             .getBoolean("spawnDrowned", CATEGORY_OCEAN, true, "Spawn drowned in ocean biomes.");
         OceanConfig.spawnGuardians = configuration
@@ -233,15 +235,13 @@ public final class ConfigHandler {
             CATEGORY_CAVES,
             true,
             "Sulfur lakes above the sulfur caves and vents with geysers on the sea floor.");
-        CaveConfig.spawnSulfurCubes = configuration
-            .getBoolean("spawnSulfurCubes", CATEGORY_CAVES, true, "Spawn sulfur cubes in sulfur caves.");
         CaveConfig.spawnAxolotls = configuration
             .getBoolean("spawnAxolotls", CATEGORY_CAVES, true, "Spawn axolotls in the water of lush caves.");
         CaveConfig.spawnBiomeMobs = configuration.getBoolean(
             "spawnBiomeMobs",
             CATEGORY_CAVES,
             true,
-            "Zombies, skeletons, spiders and creepers of deserts, swamps, snow and the special caves.");
+            "Zombies, skeletons, spiders, creepers, endermen and slimes of deserts, swamps, snow, jungles, mesas and the special caves.");
         CaveConfig.worldTypesWithOwnCaves = configuration.getStringList(
             "worldTypesWithOwnCaves",
             CATEGORY_CAVES,
@@ -344,6 +344,8 @@ public final class ConfigHandler {
         configuration.get(CATEGORY_WATER, "newWaterFog", BlocksConfig.newWaterFog)
             .setValue(BlocksConfig.newWaterFog);
 
+        configuration.get(CATEGORY_MISCELLANEOUS, "climateAnimals", MiscellaneousConfig.climateAnimals)
+            .setValue(MiscellaneousConfig.climateAnimals);
         configuration.get(CATEGORY_MISCELLANEOUS, "slowAirReplenish", MiscellaneousConfig.slowAirReplenish)
             .setValue(MiscellaneousConfig.slowAirReplenish);
         configuration.get(CATEGORY_MISCELLANEOUS, "eatingAnimation", MiscellaneousConfig.eatingAnimation)
@@ -383,12 +385,14 @@ public final class ConfigHandler {
             .setValue(OceanConfig.offMapPlayerPointer);
         configuration.get(CATEGORY_OCEAN, "spawnFish", OceanConfig.spawnFish)
             .setValue(OceanConfig.spawnFish);
+        configuration.get(CATEGORY_OCEAN, "spawnTurtles", OceanConfig.spawnTurtles)
+            .setValue(OceanConfig.spawnTurtles);
+        configuration.get(CATEGORY_OCEAN, "spawnFrogs", OceanConfig.spawnFrogs)
+            .setValue(OceanConfig.spawnFrogs);
         configuration.get(CATEGORY_OCEAN, "maxFish", OceanConfig.maxFish)
             .setValue(OceanConfig.maxFish);
         configuration.get(CATEGORY_OCEAN, "modernSquidSpawning", OceanConfig.modernSquidSpawning)
             .setValue(OceanConfig.modernSquidSpawning);
-        configuration.get(CATEGORY_OCEAN, "maxSquid", OceanConfig.maxSquid)
-            .setValue(OceanConfig.maxSquid);
         configuration.get(CATEGORY_OCEAN, "spawnDrowned", OceanConfig.spawnDrowned)
             .setValue(OceanConfig.spawnDrowned);
         configuration.get(CATEGORY_OCEAN, "spawnGuardians", OceanConfig.spawnGuardians)
@@ -416,8 +420,6 @@ public final class ConfigHandler {
             .setValue(CaveConfig.generateSulfurCaves);
         configuration.get(CATEGORY_CAVES, "generateSulfurSprings", CaveConfig.generateSulfurSprings)
             .setValue(CaveConfig.generateSulfurSprings);
-        configuration.get(CATEGORY_CAVES, "spawnSulfurCubes", CaveConfig.spawnSulfurCubes)
-            .setValue(CaveConfig.spawnSulfurCubes);
         configuration.get(CATEGORY_CAVES, "spawnAxolotls", CaveConfig.spawnAxolotls)
             .setValue(CaveConfig.spawnAxolotls);
         configuration.get(CATEGORY_CAVES, "spawnBiomeMobs", CaveConfig.spawnBiomeMobs)
@@ -508,6 +510,7 @@ public final class ConfigHandler {
         public static String[] providerFogBlacklist = new String[] {
             "thebetweenlands.common.world.WorldProviderBetweenlands" };
         public static boolean floatingItems = true;
+        public static boolean climateAnimals = true;
         public static int BoatId = 29;
         public static int poseId = 30;
         public static int CrawlingId = 31;
@@ -527,9 +530,10 @@ public final class ConfigHandler {
         public static boolean modernFishing = true;
         public static boolean offMapPlayerPointer = true;
         public static boolean spawnFish = true;
-        public static int maxFish = 24;
+        public static boolean spawnTurtles = true;
+        public static boolean spawnFrogs = true;
+        public static int maxFish = 20;
         public static boolean modernSquidSpawning = true;
-        public static int maxSquid = 5;
         public static boolean spawnDrowned = true;
         public static boolean spawnGuardians = true;
         public static boolean enableTrident = true;
@@ -552,7 +556,6 @@ public final class ConfigHandler {
         public static boolean generateHotCaves = true;
         public static boolean generateSulfurCaves = true;
         public static boolean generateSulfurSprings = true;
-        public static boolean spawnSulfurCubes = true;
         public static boolean spawnAxolotls = true;
         public static boolean spawnBiomeMobs = true;
         public static String[] worldTypesWithOwnCaves = DEFAULT_WORLD_TYPES;

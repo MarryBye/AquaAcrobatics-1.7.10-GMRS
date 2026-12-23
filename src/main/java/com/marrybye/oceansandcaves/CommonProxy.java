@@ -45,8 +45,9 @@ public class CommonProxy {
         MinecraftForge.TERRAIN_GEN_BUS.register(biomeEvents);
         MinecraftForge.TERRAIN_GEN_BUS.register(new com.marrybye.oceansandcaves.common.world.cave.CaveEvents());
         MinecraftForge.EVENT_BUS.register(biomeEvents);
-        MinecraftForge.EVENT_BUS.register(new com.marrybye.oceansandcaves.common.entity.WaterCreatureSpawnRules());
+        MinecraftForge.EVENT_BUS.register(new com.marrybye.oceansandcaves.common.entity.SquidSpawnRules());
         MinecraftForge.EVENT_BUS.register(new com.marrybye.oceansandcaves.common.entity.mob.BiomeMobEvents());
+        MinecraftForge.EVENT_BUS.register(new com.marrybye.oceansandcaves.common.entity.EntityLooks());
         com.marrybye.oceansandcaves.common.world.VanillaSpongeReplacer.init();
         MinecraftForge.EVENT_BUS.register(new com.marrybye.oceansandcaves.common.world.OceanStructureEvents());
         MinecraftForge.EVENT_BUS.register(new com.marrybye.oceansandcaves.common.enchantment.TridentHandler());
@@ -85,13 +86,14 @@ public class CommonProxy {
 
     public void spawnSulfurBubble(net.minecraft.world.World world, double x, double y, double z) {}
 
-    public void spawnSulfurGoo(net.minecraft.world.World world, double x, double y, double z) {}
-
     /** Client only: the server started or stopped the Riptide spin of the local player. */
     public void onSpinAttack(boolean active) {}
 
     /** Client only: an elder guardian cursed the local player. */
     public void onElderGuardianCurse(boolean playSound) {}
+
+    /** Client only: the climate look of an animal. */
+    public void onEntityLook(int entityId, int look) {}
 
     public void onSwimSync(com.marrybye.oceansandcaves.network.message.PacketSwimSync message) {}
 

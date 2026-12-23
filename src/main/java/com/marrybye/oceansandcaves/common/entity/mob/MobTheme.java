@@ -8,7 +8,7 @@ import net.minecraftforge.common.BiomeDictionary;
 import com.marrybye.oceansandcaves.common.world.AquaBiomes;
 import com.marrybye.oceansandcaves.common.world.cave.CaveBiomes;
 
-/** The places that have their own zombies, skeletons, spiders and creepers. */
+/** The places that have their own zombies, skeletons, spiders, creepers, endermen and slimes. */
 public enum MobTheme {
 
     DESERT,
@@ -16,7 +16,10 @@ public enum MobTheme {
     FROST,
     LUSH,
     HOT,
-    SULFUR;
+    SULFUR,
+    JUNGLE,
+    MESA,
+    DRIPSTONE;
 
     /** Caves this close to the open ground belong to the land above them, not to a kind of caves. */
     private static final int SHALLOW = 16;
@@ -37,6 +40,8 @@ public enum MobTheme {
                     return HOT;
                 case SULFUR:
                     return SULFUR;
+                case DRIPSTONE:
+                    return DRIPSTONE;
                 default:
                     if (y < ground - SHALLOW) return CaveBiomes.isColdAt(world, x, z) ? FROST : null;
             }
@@ -56,7 +61,9 @@ public enum MobTheme {
     private static MobTheme of(BiomeGenBase biome) {
         if (CaveBiomes.isCold(biome)) return FROST;
         if (isDesert(biome)) return DESERT;
-        return BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SWAMP) ? SWAMP : null;
+        if (BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SWAMP)) return SWAMP;
+        if (BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.JUNGLE)) return JUNGLE;
+        return BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.MESA) ? MESA : null;
     }
 
     private static boolean isDesert(BiomeGenBase biome) {

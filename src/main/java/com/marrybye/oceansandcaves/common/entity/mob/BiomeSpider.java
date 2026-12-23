@@ -7,6 +7,7 @@ import net.minecraft.entity.monster.EntitySkeleton;
 import net.minecraft.entity.monster.EntitySpider;
 import net.minecraft.item.ItemStack;
 import net.minecraft.potion.Potion;
+import net.minecraft.util.DamageSource;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 
@@ -137,6 +138,71 @@ public abstract class BiomeSpider extends EntitySpider {
         @Override
         protected void onBite(EntityLivingBase target, int difficulty) {
             MobEffects.corrode(target, 1 + difficulty);
+        }
+    }
+
+    /** Jungle: jumps at its prey from afar. */
+    public static class Vine extends BiomeSpider {
+
+        private static final int LEAP_INTERVAL = 60;
+
+        private int lastLeap = -LEAP_INTERVAL;
+
+        public Vine(World world) {
+            super(world);
+        }
+
+        @Override
+        protected void onBite(EntityLivingBase target, int difficulty) {
+            MobEffects.potion(target, Potion.moveSlowdown, 30 * difficulty, 1);
+        }
+
+        @Override
+        public void onLivingUpdate() {
+            super.onLivingUpdate();
+            Entity target = this.entityToAttack;
+            if (this.worldObj.isRemote || target == null
+                || !this.onGround
+                || this.ticksExisted - this.lastLeap < LEAP_INTERVAL) return;
+            double x = target.posX - this.posX;
+            double z = target.posZ - this.posZ;
+            double distance = Math.sqrt(x * x + z * z);
+            if (distance < 4.0D || distance > 10.0D || !canEntityBeSeen(target)) return;
+            this.lastLeap = this.ticksExisted;
+            this.motionX = x / distance * 1.1D;
+            this.motionY = 0.5D;
+            this.motionZ = z / distance * 1.1D;
+        }
+    }
+
+    /** Mesa: dust in the joints. */
+    public static class Canyon extends BiomeSpider {
+
+        public Canyon(World world) {
+            super(world);
+        }
+
+        @Override
+        protected void onBite(EntityLivingBase target, int difficulty) {
+            MobEffects.potion(target, Potion.digSlowdown, 60 * difficulty, 1);
+        }
+    }
+
+    /** Dripstone caves: arrows bounce off. */
+    public static class Dripstone extends BiomeSpider {
+
+        public Dripstone(World world) {
+            super(world);
+        }
+
+        @Override
+        public boolean attackEntityFrom(DamageSource source, float amount) {
+            return !MobEffects.bounces(this, source) && super.attackEntityFrom(source, amount);
+        }
+
+        @Override
+        protected void onBite(EntityLivingBase target, int difficulty) {
+            MobEffects.potion(target, Potion.weakness, 40 * difficulty, 0);
         }
     }
 }

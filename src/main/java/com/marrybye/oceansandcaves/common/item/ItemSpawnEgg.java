@@ -39,7 +39,12 @@ public class ItemSpawnEgg extends Item {
         "pufferfish", "axolotl", "sulfur_cube", "husk", "mired", "frostbite", "overgrown", "scorched", "corroded",
         "parched", "bogged", "stray", "sprouted", "charred", "caustic", "dune_spider", "marsh_spider", "frost_spider",
         "moss_spider", "ember_spider", "acid_spider", "sand_creeper", "bog_creeper", "frozen_creeper",
-        "blooming_creeper", "magma_creeper", "sulfur_creeper" };
+        "blooming_creeper", "magma_creeper", "sulfur_creeper", "entangled", "claybound", "petrified", "vinebound",
+        "drifter", "calcified", "vine_spider", "canyon_spider", "dripstone_spider", "vine_creeper", "canyon_creeper",
+        "dripstone_creeper", "sand_enderman", "bog_enderman", "frozen_enderman", "blooming_enderman", "magma_enderman",
+        "sulfur_enderman", "vine_enderman", "canyon_enderman", "dripstone_enderman", "sand_slime", "mud_slime",
+        "ice_slime", "moss_slime", "ember_slime", "vine_slime", "clay_slime", "dripstone_slime", "turtle", "frog",
+        "tadpole" };
     /**
      * Shell and spots in the order of {@link #KINDS}. Mobs of 1.21.1 have its colours, the others those of their body.
      */
@@ -51,7 +56,15 @@ public class ItemSpawnEgg extends Item {
         { 0x26201D, 0xF5821F }, { 0xE8E1A8, 0x857B3C }, { 0xB08F55, 0xA80E0E }, { 0x2D3A22, 0xA80E0E },
         { 0xA3CBDD, 0x2F5F8F }, { 0x475C22, 0xE0609E }, { 0x151211, 0xFFC24A }, { 0x7D7428, 0xF4F0AE },
         { 0xE2CB94, 0x5C4530 }, { 0x566B36, 0x2B2726 }, { 0xCBE6EF, 0x4E7C9C }, { 0x5D7A2C, 0xF7B4D8 },
-        { 0x463A35, 0xF5821F }, { 0xE2DA7C, 0x3B3A1E } };
+        { 0x463A35, 0xF5821F }, { 0xE2DA7C, 0x3B3A1E }, { 0x2F6B1F, 0x7C5A3E }, { 0x9B5A3C, 0xD1B1A1 },
+        { 0x7A6252, 0xBFA28A }, { 0xC9C7A0, 0x3F7F28 }, { 0xD9B48F, 0x8F3D2E }, { 0xBFA28A, 0x5E4A3E },
+        { 0x24471A, 0xD8F05A }, { 0x8F3D2E, 0xE0A030 }, { 0x5E4A3E, 0xF0E0C0 }, { 0x3F7F28, 0x1B3512 },
+        { 0xB0623A, 0x4D3323 }, { 0x8F7564, 0x3A2C24 }, { 0x3A2F1E, 0xE2CB94 }, { 0x1E2618, 0x6C7A4E },
+        { 0x1C2E3C, 0xCBE6EF }, { 0x1F2A12, 0xF08CC0 }, { 0x151211, 0xF5821F }, { 0x2E2A10, 0xE2DA7C },
+        { 0x13240D, 0x5FA83A }, { 0x2E1711, 0xB0623A }, { 0x2A211C, 0xA68A74 }, { 0xDCC98F, 0x9C7B48 },
+        { 0x4B4034, 0x73805A }, { 0xA9D8F2, 0xEAF9FF }, { 0x5D7A2C, 0xF7B4D8 }, { 0x2A211E, 0xF58A1F },
+        { 0x3F7F28, 0x7CC24A }, { 0xA8593A, 0xD9A27A }, { 0x866B5B, 0xBFA28A }, { 0xE7E7E7, 0x00AFAF },
+        { 0xD07444, 0xFFC77C }, { 0x6D533D, 0x160A00 } };
     private static final int ELDER_GUARDIAN = 2;
     /** The four fish in the order of {@code EntityAquaFish.TYPE_*}. */
     private static final int FIRST_FISH = 3;

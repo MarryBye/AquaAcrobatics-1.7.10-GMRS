@@ -5,7 +5,9 @@ import java.util.Map;
 
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.monster.EntityCreeper;
+import net.minecraft.entity.monster.EntityEnderman;
 import net.minecraft.entity.monster.EntitySkeleton;
+import net.minecraft.entity.monster.EntitySlime;
 import net.minecraft.entity.monster.EntitySpider;
 import net.minecraft.entity.monster.EntityZombie;
 import net.minecraft.world.World;
@@ -23,11 +25,15 @@ import cpw.mods.fml.common.Loader;
 public final class BiomeMobSpawns {
 
     private static final String EFR_ENTITIES = "ganymedes01.etfuturum.entities.";
+    /** Hardcore Ender Expansion puts its enderman in the place of the vanilla one in all spawn lists. */
+    private static final String HEE_ENDERMAN = "chylex.hee.entity.mob.EntityMobEnderman";
     /** The order in {@link #MOBS}. */
     private static final int ZOMBIE = 0;
     private static final int SKELETON = 1;
     private static final int SPIDER = 2;
     private static final int CREEPER = 3;
+    private static final int ENDERMAN = 4;
+    private static final int SLIME = 5;
     private static final Map<MobTheme, Class<?>[]> MOBS = new EnumMap<>(MobTheme.class);
 
     static {
@@ -36,37 +42,73 @@ public final class BiomeMobSpawns {
             BiomeZombie.Husk.class,
             BiomeSkeleton.Parched.class,
             BiomeSpider.Dune.class,
-            BiomeCreeper.Sand.class);
+            BiomeCreeper.Sand.class,
+            BiomeEnderman.Sand.class,
+            BiomeSlime.Sand.class);
         add(
             MobTheme.SWAMP,
             BiomeZombie.Mired.class,
             BiomeSkeleton.Bogged.class,
             BiomeSpider.Marsh.class,
-            BiomeCreeper.Bog.class);
+            BiomeCreeper.Bog.class,
+            BiomeEnderman.Bog.class,
+            BiomeSlime.Mud.class);
         add(
             MobTheme.FROST,
             BiomeZombie.Frostbite.class,
             BiomeSkeleton.Stray.class,
             BiomeSpider.Frost.class,
-            BiomeCreeper.Frozen.class);
+            BiomeCreeper.Frozen.class,
+            BiomeEnderman.Frozen.class,
+            BiomeSlime.Ice.class);
         add(
             MobTheme.LUSH,
             BiomeZombie.Overgrown.class,
             BiomeSkeleton.Sprouted.class,
             BiomeSpider.Moss.class,
-            BiomeCreeper.Blooming.class);
+            BiomeCreeper.Blooming.class,
+            BiomeEnderman.Blooming.class,
+            BiomeSlime.Moss.class);
         add(
             MobTheme.HOT,
             BiomeZombie.Scorched.class,
             BiomeSkeleton.Charred.class,
             BiomeSpider.Ember.class,
-            BiomeCreeper.Magma.class);
+            BiomeCreeper.Magma.class,
+            BiomeEnderman.Magma.class,
+            BiomeSlime.Ember.class);
         add(
             MobTheme.SULFUR,
             BiomeZombie.Corroded.class,
             BiomeSkeleton.Caustic.class,
             BiomeSpider.Acid.class,
-            BiomeCreeper.Sulfur.class);
+            BiomeCreeper.Sulfur.class,
+            BiomeEnderman.Sulfur.class,
+            BiomeSlime.Sulfur.class);
+        add(
+            MobTheme.JUNGLE,
+            BiomeZombie.Entangled.class,
+            BiomeSkeleton.Vinebound.class,
+            BiomeSpider.Vine.class,
+            BiomeCreeper.Vine.class,
+            BiomeEnderman.Vine.class,
+            BiomeSlime.Vine.class);
+        add(
+            MobTheme.MESA,
+            BiomeZombie.Claybound.class,
+            BiomeSkeleton.Drifter.class,
+            BiomeSpider.Canyon.class,
+            BiomeCreeper.Canyon.class,
+            BiomeEnderman.Canyon.class,
+            BiomeSlime.Clay.class);
+        add(
+            MobTheme.DRIPSTONE,
+            BiomeZombie.Petrified.class,
+            BiomeSkeleton.Calcified.class,
+            BiomeSpider.Dripstone.class,
+            BiomeCreeper.Dripstone.class,
+            BiomeEnderman.Dripstone.class,
+            BiomeSlime.Dripstone.class);
     }
 
     private BiomeMobSpawns() {}
@@ -79,7 +121,10 @@ public final class BiomeMobSpawns {
         if (mob == EntityZombie.class) return ZOMBIE;
         if (mob == EntitySkeleton.class) return SKELETON;
         if (mob == EntitySpider.class) return SPIDER;
-        return mob == EntityCreeper.class ? CREEPER : -1;
+        if (mob == EntityCreeper.class) return CREEPER;
+        if (mob == EntitySlime.class) return SLIME;
+        return mob == EntityEnderman.class || mob.getName()
+            .equals(HEE_ENDERMAN) ? ENDERMAN : -1;
     }
 
     @SuppressWarnings("unchecked")

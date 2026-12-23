@@ -157,7 +157,7 @@ public abstract class BiomeZombie extends EntityZombie {
         }
     }
 
-    /** 26.4 {@code Frostbite}: a quarter of them throws ice balls. */
+    /** 26.4 {@code Frostbite}: a quarter of them throws ice balls. Health stays that of a zombie, 26.4 gives it 24. */
     public static class Frostbite extends BiomeZombie implements IRangedAttackMob {
 
         private static final int MELEE_INTERVAL = 30;
@@ -179,7 +179,6 @@ public abstract class BiomeZombie extends EntityZombie {
         @Override
         protected void applyEntityAttributes() {
             super.applyEntityAttributes();
-            getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(24.0D);
             getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(0.21D);
         }
 
@@ -333,6 +332,65 @@ public abstract class BiomeZombie extends EntityZombie {
         @Override
         protected void onHit(EntityLivingBase target) {
             MobEffects.corrode(target, 2 * difficulty());
+        }
+    }
+
+    /** Jungle: climbs walls, and its vines hold the prey. */
+    public static class Entangled extends BiomeZombie {
+
+        public Entangled(World world) {
+            super(world);
+        }
+
+        @Override
+        public boolean isOnLadder() {
+            return super.isOnLadder() || !this.worldObj.isRemote && this.isCollidedHorizontally;
+        }
+
+        @Override
+        protected void onHit(EntityLivingBase target) {
+            MobEffects.potion(target, Potion.moveSlowdown, 20 * difficulty(), 3);
+        }
+    }
+
+    /** Mesa: nothing moves it, and its hit throws far. */
+    public static class Claybound extends BiomeZombie {
+
+        public Claybound(World world) {
+            super(world);
+        }
+
+        @Override
+        protected void applyEntityAttributes() {
+            super.applyEntityAttributes();
+            getEntityAttribute(SharedMonsterAttributes.knockbackResistance).setBaseValue(1.0D);
+        }
+
+        @Override
+        protected void onHit(EntityLivingBase target) {
+            target.addVelocity(
+                -Math.sin(Math.toRadians(this.rotationYaw)) * 0.8D,
+                0.15D,
+                Math.cos(Math.toRadians(this.rotationYaw)) * 0.8D);
+            target.velocityChanged = true;
+        }
+    }
+
+    /** Dripstone caves: arrows bounce off. */
+    public static class Petrified extends BiomeZombie {
+
+        public Petrified(World world) {
+            super(world);
+        }
+
+        @Override
+        public boolean attackEntityFrom(DamageSource source, float amount) {
+            return !MobEffects.bounces(this, source) && super.attackEntityFrom(source, amount);
+        }
+
+        @Override
+        protected void onHit(EntityLivingBase target) {
+            MobEffects.potion(target, Potion.digSlowdown, 60 * difficulty(), 0);
         }
     }
 }

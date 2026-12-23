@@ -350,6 +350,14 @@ public final class AquaBiomes {
             .contains("river");
     }
 
+    /**
+     * Oceans and rivers without swamps. Biomes O' Plenty marks some of its swamps as water, which Forge takes for an
+     * ocean and a river at once.
+     */
+    public static boolean isOpenWater(BiomeGenBase biome) {
+        return (isOcean(biome) || isRiver(biome)) && !BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SWAMP);
+    }
+
     /** Sandy beaches. Like in 26.4 {@code #is_beach}, stony shores do not count. */
     public static boolean isBeach(BiomeGenBase biome) {
         if (biome == null || biome.topBlock == Blocks.stone) return false;

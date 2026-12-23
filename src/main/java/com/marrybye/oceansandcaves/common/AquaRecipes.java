@@ -100,6 +100,8 @@ public final class AquaRecipes {
             'X',
             ModItems.heartOfTheSea);
 
+        GameRegistry.addRecipe(new ItemStack(ModItems.turtleHelmet), "XXX", "X X", 'X', ModItems.turtleScute);
+
         FurnaceRecipes.smelting()
             .func_151396_a(ModItems.kelp, new ItemStack(ModItems.driedKelp), 0.1F);
         FurnaceRecipes.smelting()

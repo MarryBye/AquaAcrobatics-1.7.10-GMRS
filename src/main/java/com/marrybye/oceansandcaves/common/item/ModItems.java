@@ -28,7 +28,9 @@ public final class ModItems {
     public static Item treasureMap;
     public static Item glowBerries;
     public static Item axolotlBucket;
-    public static Item sulfurCubeBucket;
+    public static Item turtleScute;
+    public static Item turtleHelmet;
+    public static Item tadpoleBucket;
     public static Item iceBall;
     public static Item spawnEgg;
 
@@ -89,8 +91,12 @@ public final class ModItems {
         axolotlBucket = new ItemAxolotlBucket();
         GameRegistry.registerItem(axolotlBucket, "axolotl_bucket");
 
-        sulfurCubeBucket = new ItemSulfurCubeBucket();
-        GameRegistry.registerItem(sulfurCubeBucket, "sulfur_cube_bucket");
+        turtleScute = new ItemAqua("turtle_scute");
+        GameRegistry.registerItem(turtleScute, "turtle_scute");
+        turtleHelmet = new ItemTurtleHelmet();
+        GameRegistry.registerItem(turtleHelmet, "turtle_helmet");
+        tadpoleBucket = new ItemTadpoleBucket();
+        GameRegistry.registerItem(tadpoleBucket, "tadpole_bucket");
 
         iceBall = new ItemIceBall();
         GameRegistry.registerItem(iceBall, "ice_ball");

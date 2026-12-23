@@ -7,6 +7,8 @@ import com.marrybye.oceansandcaves.common.AquaCreativeTab;
 import com.marrybye.oceansandcaves.common.item.ItemBlockCoral;
 import com.marrybye.oceansandcaves.common.item.ItemBlockCoralFan;
 import com.marrybye.oceansandcaves.common.item.ItemBlockMetadata;
+import com.marrybye.oceansandcaves.common.item.ItemFrogspawn;
+import com.marrybye.oceansandcaves.common.item.ItemTurtleEgg;
 import com.marrybye.oceansandcaves.integration.EtFuturumItems;
 
 import cpw.mods.fml.common.registry.GameRegistry;
@@ -23,6 +25,8 @@ public final class ModBlocks {
     public static Block kelp;
     public static Block seagrass;
     public static Block seaPickle;
+    public static Block turtleEgg;
+    public static Block frogspawn;
     public static Block prismarine;
     public static Block prismarineStairs;
     public static Block prismarineBrickStairs;
@@ -108,6 +112,13 @@ public final class ModBlocks {
         seaPickle = new BlockSeaPickle().setBlockName("sea_pickle")
             .setCreativeTab(AquaCreativeTab.INSTANCE);
         GameRegistry.registerBlock(seaPickle, ItemBlockMetadata.class, "sea_pickle");
+
+        turtleEgg = new BlockTurtleEgg().setBlockName("turtle_egg")
+            .setCreativeTab(AquaCreativeTab.INSTANCE);
+        GameRegistry.registerBlock(turtleEgg, ItemTurtleEgg.class, "turtle_egg");
+        frogspawn = new BlockFrogspawn().setBlockName("frogspawn")
+            .setCreativeTab(AquaCreativeTab.INSTANCE);
+        GameRegistry.registerBlock(frogspawn, ItemFrogspawn.class, "frogspawn");
 
         prismarine = EtFuturumItems.block("prismarine_block");
         if (prismarine != null) {

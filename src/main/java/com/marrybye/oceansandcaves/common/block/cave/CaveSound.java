@@ -3,8 +3,9 @@ package com.marrybye.oceansandcaves.common.block.cave;
 import net.minecraft.block.Block;
 
 /** 26.4 block sounds: separate events for breaking, stepping and placing. */
-final class CaveSound extends Block.SoundType {
+public final class CaveSound extends Block.SoundType {
 
+    public static final CaveSound FROGSPAWN = new CaveSound("frogspawn");
     static final CaveSound AZALEA = new CaveSound("azalea");
     static final CaveSound FLOWERING_AZALEA = new CaveSound("flowering_azalea");
     static final CaveSound AZALEA_LEAVES = new CaveSound("azalea_leaves");

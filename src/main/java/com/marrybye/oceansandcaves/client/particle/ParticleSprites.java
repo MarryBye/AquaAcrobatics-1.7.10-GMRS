@@ -15,7 +15,6 @@ public final class ParticleSprites {
     static final IIcon[] GEYSER_PLUME = new IIcon[8];
     static final IIcon[] NOXIOUS_GAS = new IIcon[8];
     static final IIcon[] BUBBLE = new IIcon[1];
-    static final IIcon[] GOO = new IIcon[1];
 
     @SubscribeEvent
     public void onTextures(TextureStitchEvent.Pre event) {
@@ -28,7 +27,6 @@ public final class ParticleSprites {
             NOXIOUS_GAS[i] = register(event, "noxious_gas" + frame);
         }
         BUBBLE[0] = register(event, "bubble_white");
-        GOO[0] = register(event, "sulfur_cube_goo");
     }
 
     private static IIcon register(TextureStitchEvent.Pre event, String name) {

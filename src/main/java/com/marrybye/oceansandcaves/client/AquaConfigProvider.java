@@ -183,6 +183,13 @@ public class AquaConfigProvider implements MbConfigScreenProvider {
             () -> ConfigHandler.MiscellaneousConfig.floatingItems,
             value -> ConfigHandler.MiscellaneousConfig.floatingItems = value,
             true);
+        builder.bool(
+            misc,
+            "config.oceansandcaves.climateAnimals",
+            "config.oceansandcaves.climateAnimals.tooltip",
+            () -> ConfigHandler.MiscellaneousConfig.climateAnimals,
+            value -> ConfigHandler.MiscellaneousConfig.climateAnimals = value,
+            true);
         builder.string(
             misc,
             "config.oceansandcaves.customBiomeWaterColors",
@@ -297,13 +304,27 @@ public class AquaConfigProvider implements MbConfigScreenProvider {
             () -> ConfigHandler.OceanConfig.spawnFish,
             value -> ConfigHandler.OceanConfig.spawnFish = value,
             true);
+        builder.bool(
+            ocean,
+            "config.oceansandcaves.spawnTurtles",
+            "config.oceansandcaves.spawnTurtles.tooltip",
+            () -> ConfigHandler.OceanConfig.spawnTurtles,
+            value -> ConfigHandler.OceanConfig.spawnTurtles = value,
+            true);
+        builder.bool(
+            ocean,
+            "config.oceansandcaves.spawnFrogs",
+            "config.oceansandcaves.spawnFrogs.tooltip",
+            () -> ConfigHandler.OceanConfig.spawnFrogs,
+            value -> ConfigHandler.OceanConfig.spawnFrogs = value,
+            true);
         builder.integer(
             ocean,
             "config.oceansandcaves.maxFish",
             "config.oceansandcaves.maxFish.tooltip",
             () -> ConfigHandler.OceanConfig.maxFish,
             value -> ConfigHandler.OceanConfig.maxFish = value,
-            24,
+            20,
             0,
             100);
         builder.bool(
@@ -313,15 +334,6 @@ public class AquaConfigProvider implements MbConfigScreenProvider {
             () -> ConfigHandler.OceanConfig.modernSquidSpawning,
             value -> ConfigHandler.OceanConfig.modernSquidSpawning = value,
             true);
-        builder.integer(
-            ocean,
-            "config.oceansandcaves.maxSquid",
-            "config.oceansandcaves.maxSquid.tooltip",
-            () -> ConfigHandler.OceanConfig.maxSquid,
-            value -> ConfigHandler.OceanConfig.maxSquid = value,
-            5,
-            0,
-            100);
         builder.bool(
             ocean,
             "config.oceansandcaves.spawnDrowned",
@@ -414,13 +426,6 @@ public class AquaConfigProvider implements MbConfigScreenProvider {
             "config.oceansandcaves.generateSulfurSprings.tooltip",
             () -> ConfigHandler.CaveConfig.generateSulfurSprings,
             value -> ConfigHandler.CaveConfig.generateSulfurSprings = value,
-            true);
-        builder.bool(
-            caves,
-            "config.oceansandcaves.spawnSulfurCubes",
-            "config.oceansandcaves.spawnSulfurCubes.tooltip",
-            () -> ConfigHandler.CaveConfig.spawnSulfurCubes,
-            value -> ConfigHandler.CaveConfig.spawnSulfurCubes = value,
             true);
         builder.bool(
             caves,

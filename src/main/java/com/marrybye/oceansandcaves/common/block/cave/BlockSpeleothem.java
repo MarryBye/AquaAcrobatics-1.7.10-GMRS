@@ -7,6 +7,7 @@ import net.minecraft.block.material.Material;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.MathHelper;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -30,6 +31,7 @@ public abstract class BlockSpeleothem extends BlockCaveModel {
 
     private static final int[] WIDTH = { 6, 6, 8, 10, 12 };
     private static final float GROWTH_CHANCE = 0.011377778F;
+    private static final int SHAKE_HEIGHT = 16;
     private static final double MIN_TRIDENT_SPEED = 0.6D;
 
     protected BlockSpeleothem(Material material, String particle, String itemTexture) {
@@ -145,6 +147,24 @@ public abstract class BlockSpeleothem extends BlockCaveModel {
             world.setBlock(x, pieceY, z, left, 0, 3);
             world.spawnEntityInWorld(new EntityFallingStalactite(world, x, pieceY, z, this, meta, damage));
             if (tip) return;
+        }
+    }
+
+    /** Lets the stalactites of the ceiling above a place fall. */
+    public static void shake(World world, double centerX, double centerY, double centerZ, int radius) {
+        int bottom = MathHelper.floor_double(centerY);
+        for (int x = MathHelper.floor_double(centerX) - radius; x <= centerX + radius; x++) {
+            for (int z = MathHelper.floor_double(centerZ) - radius; z <= centerZ + radius; z++) {
+                for (int y = bottom; y < bottom + SHAKE_HEIGHT; y++) {
+                    if (!world.blockExists(x, y, z) || !(world.getBlock(x, y, z) instanceof BlockSpeleothem stone)) {
+                        continue;
+                    }
+                    if (stone.isStalactiteRoot(world, x, y, z, world.getBlockMetadata(x, y, z))) {
+                        stone.dropStalactite(world, x, y, z);
+                        break;
+                    }
+                }
+            }
         }
     }
 

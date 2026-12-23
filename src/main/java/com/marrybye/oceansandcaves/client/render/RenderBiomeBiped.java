@@ -12,31 +12,27 @@ import org.lwjgl.opengl.GL11;
 /** Zombies and skeletons of the biomes: a body, clothes over it and glowing spots. */
 public class RenderBiomeBiped extends RenderBiped {
 
-    private final ResourceLocation texture;
+    private final BiomeTexture texture;
     private ModelBiped clothes;
-    private ResourceLocation clothesTexture;
-    private ResourceLocation clothesGlow;
-    private ResourceLocation glow;
+    private BiomeTexture clothesTexture;
+    private BiomeTexture clothesGlow;
+    private BiomeTexture glow;
     private boolean bareChildren;
     private float size = 1.0F;
 
     public RenderBiomeBiped(ModelBiped model, String texture) {
         super(model, 0.5F);
-        this.texture = texture(texture);
-    }
-
-    private static ResourceLocation texture(String name) {
-        return new ResourceLocation("oceansandcaves:textures/entity/" + name + ".png");
+        this.texture = new BiomeTexture(texture);
     }
 
     public RenderBiomeBiped clothes(ModelBiped model, String texture) {
         this.clothes = model;
-        this.clothesTexture = texture(texture);
+        this.clothesTexture = new BiomeTexture(texture);
         return this;
     }
 
     public RenderBiomeBiped clothesGlow(String texture) {
-        this.clothesGlow = texture(texture);
+        this.clothesGlow = new BiomeTexture(texture);
         return this;
     }
 
@@ -47,7 +43,7 @@ public class RenderBiomeBiped extends RenderBiped {
     }
 
     public RenderBiomeBiped glow(String texture) {
-        this.glow = texture(texture);
+        this.glow = new BiomeTexture(texture);
         return this;
     }
 
@@ -65,7 +61,7 @@ public class RenderBiomeBiped extends RenderBiped {
 
     @Override
     protected ResourceLocation getEntityTexture(Entity entity) {
-        return this.texture;
+        return this.texture.of(entity);
     }
 
     @Override
@@ -78,18 +74,35 @@ public class RenderBiomeBiped extends RenderBiped {
         float headPitch, float scale) {
         super.renderModel(entity, limbSwing, limbAmount, age, headYaw, headPitch, scale);
         if (this.glow != null) {
-            GlowLayer.render(this.glow, this.mainModel, entity, limbSwing, limbAmount, age, headYaw, headPitch, scale);
+            GlowLayer.render(
+                this.glow.of(entity),
+                this.mainModel,
+                entity,
+                limbSwing,
+                limbAmount,
+                age,
+                headYaw,
+                headPitch,
+                scale);
         }
         if (this.clothes == null || entity.isInvisible() || this.bareChildren && entity.isChild()) return;
         this.clothes.onGround = this.mainModel.onGround;
         this.clothes.isRiding = this.mainModel.isRiding;
         this.clothes.isChild = this.mainModel.isChild;
         this.clothes.heldItemRight = this.modelBipedMain.heldItemRight;
-        bindTexture(this.clothesTexture);
+        bindTexture(this.clothesTexture.of(entity));
         this.clothes.render(entity, limbSwing, limbAmount, age, headYaw, headPitch, scale);
         if (this.clothesGlow != null) {
-            GlowLayer
-                .render(this.clothesGlow, this.clothes, entity, limbSwing, limbAmount, age, headYaw, headPitch, scale);
+            GlowLayer.render(
+                this.clothesGlow.of(entity),
+                this.clothes,
+                entity,
+                limbSwing,
+                limbAmount,
+                age,
+                headYaw,
+                headPitch,
+                scale);
         }
         HurtLayer.render(this.clothes, entity, limbSwing, limbAmount, age, headYaw, headPitch, scale);
     }
