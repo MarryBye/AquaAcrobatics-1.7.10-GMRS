@@ -1,7 +1,12 @@
 package com.marrybye.oceansandcaves.common.entity;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
@@ -60,6 +65,17 @@ public final class OceanSpawnHandler {
     private static final int MAX_GUARDIANS_PER_MONUMENT = 12;
     /** Guardians that may live in open deep water outside a monument (deviation from 26.4, which is monument only). */
     private static final int MAX_WILD_GUARDIANS_NEAR_PLAYER = 6;
+    private static final int WILD_GUARDIANS = 0;
+    private static final int MONUMENT_GUARDIANS = 1;
+    private static final int DROWNED = 2;
+
+    /** Players that wait for a free place under the monster cap, one set for each kind of water monster. */
+    private final List<Set<EntityPlayer>> waitingPlayers = Arrays
+        .asList(newWaitingSet(), newWaitingSet(), newWaitingSet());
+
+    private static Set<EntityPlayer> newWaitingSet() {
+        return Collections.newSetFromMap(new WeakHashMap<>());
+    }
 
     /**
      * Effective block light for spawn checks, recomputing sky light attenuation from the current block opacities
@@ -118,16 +134,35 @@ public final class OceanSpawnHandler {
         if (world.difficultySetting == EnumDifficulty.PEACEFUL) return;
 
         if (ConfigHandler.OceanConfig.spawnGuardians) {
-            if (phase == 25) {
-                trySpawnWildGuardians(world, players, seaLevel);
-            } else if (phase == 50) {
-                trySpawnMonumentGuardians(world, players);
-            }
+            trySpawnWildGuardians(world, takeTurns(world, players, WILD_GUARDIANS, phase == 25), seaLevel);
+            trySpawnMonumentGuardians(world, takeTurns(world, players, MONUMENT_GUARDIANS, phase == 50));
         }
 
-        if (ConfigHandler.OceanConfig.spawnDrowned && phase == 75) {
-            trySpawnDrowned(world, players, seaLevel);
+        if (ConfigHandler.OceanConfig.spawnDrowned) {
+            trySpawnDrowned(world, takeTurns(world, players, DROWNED, phase == 75), seaLevel);
         }
+    }
+
+    /**
+     * Players whose turn to get a water monster has come. The vanilla spawner tries on every tick and keeps the monster
+     * cap full, so a turn that meets a full cap is not lost: it waits for the first free place. Without this the caves
+     * below an ocean take every place and the ocean itself stays empty.
+     */
+    private List<EntityPlayer> takeTurns(World world, List<EntityPlayer> players, int kind, boolean nextTurn) {
+        Set<EntityPlayer> waiting = waitingPlayers.get(kind);
+        if (nextTurn) {
+            waiting.clear();
+            waiting.addAll(players);
+        }
+        if (waiting.isEmpty()) return Collections.emptyList();
+        List<EntityPlayer> ready = new ArrayList<>();
+        for (EntityPlayer player : players) {
+            if (waiting.contains(player) && !isMonsterCapReached(world, player)) {
+                waiting.remove(player);
+                ready.add(player);
+            }
+        }
+        return ready;
     }
 
     /**
@@ -153,7 +188,6 @@ public final class OceanSpawnHandler {
             BiomeGenBase biome = world.getBiomeGenForCoords(sx, sz);
             if (!AquaBiomes.isOpenWater(biome)) continue;
             boolean isRiver = AquaBiomes.isRiver(biome);
-            if (isMonsterCapReached(world, player)) continue;
 
             AxisAlignedBB capBox = player.boundingBox.expand(80.0D, 32.0D, 80.0D);
             if (world.getEntitiesWithinAABB(EntityDrowned.class, capBox)
@@ -205,7 +239,6 @@ public final class OceanSpawnHandler {
             if (maxY <= minY || !world.blockExists(sx, maxY, sz)) continue;
 
             if (!AquaBiomes.isDeep(world.getBiomeGenForCoords(sx, sz))) continue;
-            if (isMonsterCapReached(world, player)) continue;
 
             AxisAlignedBB capBox = player.boundingBox.expand(64.0D, 40.0D, 64.0D);
             if (world.getEntitiesWithinAABB(EntityGuardian.class, capBox)
@@ -242,7 +275,7 @@ public final class OceanSpawnHandler {
             int px = MathHelper.floor_double(player.posX);
             int pz = MathHelper.floor_double(player.posZ);
             OceanMonumentPieces.BBox box = WorldGenMonument.findNearbyMonument(world, px, pz, 96);
-            if (box == null || isMonsterCapReached(world, player)) continue;
+            if (box == null) continue;
 
             // The pack lives around and inside the monument: 26.4 structure spawn overrides cover the whole structure
             // bounding box, and a small margin keeps guardians circling the outer walls too.
